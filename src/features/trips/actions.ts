@@ -38,6 +38,10 @@ export async function createTrip(input: {
   /** "event" needs `groups` (names); a regular trip leaves both out. */
   type?: "trip" | "event";
   groups?: string[];
+  /** Events only: cover text (empty = none) and the photo contest. */
+  description?: string;
+  contestEnabled?: boolean;
+  contestVotingHours?: number;
 }): Promise<Trip> {
   const { photoLimit, groups, ...rest } = input;
   const limit =
@@ -51,11 +55,11 @@ export async function createTrip(input: {
   return created.trip;
 }
 
-/** What the code opens: the event's name, cover and groups; null if it's a regular trip (or doesn't exist). No session needed. */
+/** What the code opens: the rollo's name, cover, description, dates and (events) groups; null if it doesn't exist. `any=1` opts in to regular rollos too. No session needed. */
 export async function previewEvent(code: string): Promise<EventPreview | null> {
   try {
     return await unwrap(
-      createApiClient({ baseUrl: API_URL }).GET("/events/{code}", { params: { path: { code: code.trim().toUpperCase() } } }),
+      createApiClient({ baseUrl: API_URL }).GET("/events/{code}", { params: { path: { code: code.trim().toUpperCase() }, query: { any: "1" } } }),
     );
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
@@ -215,6 +219,11 @@ export async function renameTrip(tripId: string, name: string): Promise<Trip> {
 /** Deletes the rollo for everyone, photos included (creator only). */
 export async function deleteTrip(tripId: string): Promise<void> {
   await unwrap((await authedClient()).DELETE("/trips/{tripId}", { params: { path: { tripId } } }));
+}
+
+/** Reveals the rollo now (creator only; with the contest on the server asks for at least 2 finalists). */
+export async function revealTrip(tripId: string): Promise<void> {
+  await unwrap((await authedClient()).POST("/trips/{tripId}/reveal", { params: { path: { tripId } } }));
 }
 
 /** Changes dates, quota or daily moment of the rollo (any admin; only the fields sent change). */

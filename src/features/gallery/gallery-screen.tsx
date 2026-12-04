@@ -2,7 +2,7 @@ import { OriginalsNotice } from "@/features/trips/originals-notice-text";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { FlashList, type ListRenderItemInfo } from "@shopify/flash-list";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,17 +13,28 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMe } from "@/features/auth/use-me";
-import { sendableGroups } from "@/features/events/event";
+import { localDay } from "@/features/capture/quota";
+import { isEvent, sendableGroups } from "@/features/events/event";
 import { useToggleFeatured } from "@/features/featured/use-toggle-featured";
 import { useRevealedPhotos, type RevealedPhoto } from "@/features/media/revealed";
+import { rollSummary } from "@/features/roll/summary";
+import { memberTotal } from "@/features/trips/member-total";
 import { useTripDetail } from "@/features/trips/use-trip-detail";
 import { Button, ErrorText } from "@/ui/components";
 import { LoadMoreFooter } from "@/ui/load-more-footer";
 import { colors, spacing, type } from "@/ui/theme";
+import { buildChapters, type ChapterContext } from "./chapters";
+import { ChapterHeader } from "./chapter-header";
 import { Cell } from "./gallery-cell";
 import { GalleryToolbar } from "./gallery-toolbar";
+import { chapterCenter } from "./place";
 import { authorsOf, filterByAuthor, filterByGroup } from "./group";
-import { gridItems, type GridItem } from "./grid-items";
+import { diaryItems, type GridItem } from "./grid-items";
+import { GalleryHeading, type HeadingAction } from "./gallery-heading";
+import { HeroCell } from "./hero-cell";
+import { peopleOrder } from "./people-order";
+import { PeopleRow } from "./people-row";
+import { QuoteRow } from "./quote-row";
 import { SaveBar } from "./save-bar";
 import { useArchivePhoto } from "./use-archive-photo";
 import { useBulkSave } from "./use-bulk-save";
@@ -36,13 +47,14 @@ const GAP = 2;
 
 const keyExtractor = (item: GridItem) => item.key;
 const getItemType = (item: GridItem) => item.kind;
-// A day header takes the whole row.
+// Chapter headers, heroes and quote rows (a cell plus its text) take the whole row; a quote row is one cell tall.
 const overrideItemLayout = (layout: { span?: number }, item: GridItem) => {
-  if (item.kind === "header") layout.span = COLUMNS;
+  if (item.kind !== "photo") layout.span = COLUMNS;
 };
+const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
- * Revealed roll: grid grouped by day, filter by person, and downloads to Photos. `toolbar` false hides
+ * Revealed roll as a diary (chapters with a hero, quotes and a row of faces to filter by person), and downloads to Photos. `toolbar` false hides
  * its header buttons while it stays mounted behind another view.
  */
 const ENDING_THRESHOLD = 1.5;
@@ -51,11 +63,20 @@ export function GalleryScreen({
   tripId,
   toolbar: showToolbar = true,
   onSelectionChange,
+  header,
+  videoBanner,
+  onShare,
 }: {
   tripId: string;
   toolbar?: boolean;
+  /** Shown at the very top of the grid (the contest card). */
+  header?: ReactNode;
+  /** The roll's video card: between the summary and the faces, and never while selecting. */
+  videoBanner?: ReactNode;
   /** How many photos are selected while selecting, null otherwise: the screen that owns the header shows it as the title. */
   onSelectionChange?: (count: number | null) => void;
+  /** "Compartir" in the toolbar; given by the roll screen when the roll can be shared. */
+  onShare?: () => void;
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -88,7 +109,48 @@ export function GalleryScreen({
     return [...loaded, ...members.filter((m) => !known.has(m.id)).map((m) => ({ id: m.id, name: m.name }))];
   }, [photos, members, complete]);
   const shown = useMemo(() => filterByGroup(filterByAuthor(photos, authorId), groupId), [photos, authorId, groupId]);
-  const items = useMemo(() => gridItems(shown, COLUMNS), [shown]);
+  const timeZone = detail?.trip.timezone ?? DEVICE_ZONE;
+  const groupsKey = groupId;
+  const chapterContext = useMemo<ChapterContext>(() => {
+    if (!detail) return { kind: "trip", startDay: photos[0]?.day ?? "" };
+    const { trip } = detail;
+    if (!isEvent(trip)) return { kind: "trip", startDay: localDay(trip.startsAt, trip.timezone) };
+    return {
+      kind: "event",
+      groups: groupsKey ? sendable.filter((g) => g.id === groupsKey) : sendable,
+      showGroupTitle: sendable.length > 1,
+      timeZone: trip.timezone,
+      multiDay: localDay(trip.startsAt, trip.timezone) !== localDay(trip.endsAt, trip.timezone),
+    };
+  }, [detail, sendable, groupsKey, photos]);
+  const chapters = useMemo(() => buildChapters(shown, chapterContext), [shown, chapterContext]);
+  const items = useMemo(() => diaryItems(chapters, COLUMNS), [chapters]);
+  // Where each day's chapter is, from ALL its loaded photos: a filter must not move the center (and so re-geocode).
+  const placeCenters = useMemo(() => {
+    const byDay = new Map<string, RevealedPhoto[]>();
+    for (const photo of photos) {
+      const list = byDay.get(photo.day);
+      if (list) list.push(photo);
+      else byDay.set(photo.day, [photo]);
+    }
+    return new Map<string, ReturnType<typeof chapterCenter>>([...byDay].map(([day, list]) => [`trip:${day}`, chapterCenter(list)]));
+  }, [photos]);
+  const people = useMemo(() => (detail && me ? peopleOrder(detail.members, me.id, authors) : []), [detail, me, authors]);
+  // Until every page is in, the photo count is the server's total, so the line doesn't grow while loading.
+  const summary = useMemo(
+    () =>
+      detail
+        ? rollSummary({
+            media: photos,
+            mediaCount: complete ? undefined : detail.totalUploaded,
+            people: memberTotal(detail),
+            startsAt: detail.trip.startsAt,
+            endsAt: detail.trip.endsAt,
+            timeZone: detail.trip.timezone,
+          })
+        : null,
+    [detail, photos, complete],
+  );
   const author = authors.find((a) => a.id === authorId);
   const group = groups.find((g) => g.id === groupId);
 
@@ -142,13 +204,42 @@ export function GalleryScreen({
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<GridItem>) => {
-      if (item.kind === "header")
+      if (item.kind === "chapter") return <ChapterHeader chapter={item.chapter} center={placeCenters.get(item.chapter.key) ?? null} />;
+      const { photo } = item;
+      const own = revealed && !!me && photo.authorUserId === me.id;
+      if (item.kind === "quote")
         return (
-          <Text accessibilityRole="header" style={[type.headline, styles.header]}>
-            {item.title}
-          </Text>
+          <QuoteRow
+            photo={photo}
+            token={token}
+            size={size}
+            timeZone={timeZone}
+            side={item.side}
+            selecting={selecting}
+            selected={selected.has(photo.id)}
+            own={own}
+            onPress={onCellPress}
+            onToggleFeatured={onToggleFeatured}
+            onOwnAction={onOwnAction}
+          />
         );
-      const { photo, column } = item;
+      if (item.kind === "hero")
+        return (
+          <View style={styles.hero}>
+            <HeroCell
+              photo={photo}
+              token={token}
+              size={width}
+              selecting={selecting}
+              selected={selected.has(photo.id)}
+              own={own}
+              onPress={onCellPress}
+              onToggleFeatured={onToggleFeatured}
+              onOwnAction={onOwnAction}
+            />
+          </View>
+        );
+      const { column } = item;
       return (
         <View style={[styles.slot, column === 0 ? styles.slotStart : column === COLUMNS - 1 ? styles.slotEnd : null]}>
           <Cell
@@ -157,7 +248,7 @@ export function GalleryScreen({
             size={size}
             selecting={selecting}
             selected={selected.has(photo.id)}
-            own={revealed && !!me && photo.authorUserId === me.id}
+            own={own}
             onPress={onCellPress}
             onToggleFeatured={onToggleFeatured}
             onOwnAction={onOwnAction}
@@ -165,26 +256,43 @@ export function GalleryScreen({
         </View>
       );
     },
-    [token, size, selecting, selected, revealed, me, onCellPress, onToggleFeatured, onOwnAction],
+    [token, size, width, timeZone, selecting, selected, revealed, me, onCellPress, onToggleFeatured, onOwnAction, placeCenters],
   );
   const listExtra = useMemo(() => ({ selecting, selected, token, revealed, meId: me?.id }), [selecting, selected, token, revealed, me?.id]);
 
+  // The action only shows in the view in front: "Seleccionar" when idle with photos, "Seleccionar todo" while selecting.
+  const selectAllDisabled = !allSelected && !complete;
+  const action = useMemo<HeadingAction | undefined>(() => {
+    if (!showToolbar) return undefined;
+    if (selecting) return { kind: "select-all", allSelected, onPress: toggleAll, disabled: selectAllDisabled };
+    return photos.length > 0 ? { kind: "select", onPress: startSelecting, disabled: busy } : undefined;
+  }, [showToolbar, selecting, allSelected, toggleAll, selectAllDisabled, photos.length, startSelecting, busy]);
+  const heading = <GalleryHeading name={detail?.trip.name} summary={summary} action={action} />;
+
   let body;
-  if (loading) body = <ActivityIndicator style={{ marginTop: spacing.xl }} />;
+  if (loading) body = <>{heading}{header}<ActivityIndicator style={{ marginTop: spacing.xl }} /></>;
   else if (error && photos.length === 0)
     body = (
-      <View style={styles.center}>
-        <ErrorText>{error}</ErrorText>
-        <Button label="Reintentar" variant="secondary" onPress={() => void refetch()} />
-      </View>
+      <>
+        {heading}
+        {header}
+        <View style={styles.center}>
+          <ErrorText>{error}</ErrorText>
+          <Button label="Reintentar" variant="secondary" onPress={() => void refetch()} />
+        </View>
+      </>
     );
   else if (photos.length === 0 && (hasMore || loadingMore) && !loadMoreError)
-    body = <ActivityIndicator style={{ marginTop: spacing.xl }} />;
+    body = <>{heading}{header}<ActivityIndicator style={{ marginTop: spacing.xl }} /></>;
   else if (photos.length === 0)
     body = (
-      <View style={styles.center}>
-        <Text style={[type.body, { color: colors.secondaryLabel }]}>Este rollo no tiene fotos</Text>
-      </View>
+      <>
+        {heading}
+        {header}
+        <View style={styles.center}>
+          <Text style={[type.body, { color: colors.secondaryLabel }]}>Este rollo no tiene fotos</Text>
+        </View>
+      </>
     );
   else
     body = (
@@ -206,20 +314,15 @@ export function GalleryScreen({
         }
         ListHeaderComponent={
           <>
-            {detail && <OriginalsNotice originals={detail.trip.originals} timeZone={detail.trip.timezone} style={styles.notice} />}
-            {author && (
-              <View style={styles.filter}>
-                <Text style={[type.subhead, { color: colors.secondaryLabel }]}>{`Solo ${author.name}`}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Quitar filtro"
-                  hitSlop={10}
-                  onPress={() => setAuthorId(null)}
-                >
-                  <SymbolView name="xmark.circle.fill" size={18} tintColor={colors.tint as string} />
-                </Pressable>
+            {heading}
+            {!selecting && videoBanner}
+            {people.length > 0 && (
+              <View style={styles.people}>
+                <PeopleRow people={people} selectedId={authorId} onSelect={setAuthorId} />
               </View>
             )}
+            {header}
+            {detail && <OriginalsNotice originals={detail.trip.originals} timeZone={detail.trip.timezone} style={styles.notice} />}
             {group && (
               <View style={styles.filter}>
                 <Text style={[type.subhead, { color: colors.secondaryLabel }]}>{`Solo ${group.name}`}</Text>
@@ -251,21 +354,13 @@ export function GalleryScreen({
       {showToolbar && (
         <GalleryToolbar
           selecting={selecting}
-          allSelected={allSelected}
-          canSelectAll={complete}
-          busy={busy}
-          hasPhotos={photos.length > 0}
           canSaveAll={canSaveAll}
-          authors={authors}
-          authorId={authorId}
           groups={groups}
           groupId={groupId}
-          onToggleAll={toggleAll}
           onStopSelecting={stopSelecting}
-          onStartSelecting={startSelecting}
-          onSelectAuthor={setAuthorId}
           onSelectGroup={setGroupId}
           onSaveAll={confirmSaveAll}
+          onShare={onShare}
         />
       )}
       <SaveBar
@@ -294,12 +389,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
-  header: {
-    color: colors.label,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
+  people: { paddingTop: spacing.md },
+  hero: { paddingBottom: GAP },
   // Columns split the width evenly; the cell hugs the outer edge in the first and last column and sits centered in the
   // middle one, which leaves GAP between neighbours and none at the screen edges.
   slot: { alignItems: "center", paddingBottom: GAP },

@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
   type StyleProp,
+  type TextStyle,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
@@ -39,9 +40,9 @@ export function Footnote({ children }: { children: ReactNode }) {
   return <Text style={[type.footnote, styles.footnote]}>{children}</Text>;
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
+export function ErrorText({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   return (
-    <Text accessibilityRole="alert" selectable style={[type.subhead, { color: colors.danger }]}>
+    <Text accessibilityRole="alert" selectable style={[type.subhead, { color: colors.danger }, style]}>
       {children}
     </Text>
   );
@@ -50,6 +51,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export function Button({
   label,
   accessibilityLabel,
+  testID,
   onPress,
   disabled,
   loading,
@@ -59,6 +61,7 @@ export function Button({
 }: {
   label: string;
   accessibilityLabel?: string;
+  testID?: string;
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
@@ -75,6 +78,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      testID={testID}
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       disabled={isDisabled}
       onPress={onPress}
@@ -316,7 +320,8 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     paddingHorizontal: spacing.md,
     color: colors.label,
-    backgroundColor: colors.cell,
+    // The system fill (the gray of iOS search fields), not the white cell: it shows on white screens, on grouped gray and in dark mode.
+    backgroundColor: colors.fill,
   },
   prefixed: { flexDirection: "row", alignItems: "center" },
   prefixedInput: { flex: 1, minHeight: 50, color: colors.label },

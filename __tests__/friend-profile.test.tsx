@@ -57,13 +57,17 @@ const detail = (id: string, name: string, revealed: boolean): tripActions.TripDe
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
   me: { id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false, groupIds: [] },
   members: [{ id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }],
+  memberCount: ([{ id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }]).length,
   today: { date: "2027-01-12", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 0,
 });
@@ -89,6 +93,8 @@ const userProfile = (friend: actions.Friend, over: Partial<profileActions.UserPr
   canSee: true,
   friendCount: 12,
   mutualCount: 0,
+  rollCount: null,
+  featuredCount: null,
   friendRequest: "none",
   ...over,
 });
@@ -146,12 +152,12 @@ describe("Friend profile", () => {
     expect(await screen.findByText("Todavía no tienen rollos en común.")).toBeVisible();
   });
 
-  it("tapping a roll in common makes it the active one and opens Rollo", async () => {
+  it("tapping a roll in common makes it the active one and opens it over the list", async () => {
     await renderRouter(routes, { initialUrl: "/friends/user/u2" });
 
     await fireEvent.press(await screen.findByRole("button", { name: "Bariloche, Revelado" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname("/roll/t3"));
     expect(await getActiveTripId()).toBe("t3");
   });
 
@@ -163,9 +169,9 @@ describe("Friend profile", () => {
 
     await fireEvent.press(await screen.findByRole("button", { name: "Bariloche, Revelado" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname("/roll/t3"));
     await waitFor(() => expect(tabBar()[2]![1]).toBe("play.rectangle.fill"));
-    expect(tabBar()[0]![1]).toBe("square.grid.2x2");
+    expect(tabBar()[0]![1]).toBe("film.stack");
   });
 
   it("'Sumar a un rollo' lists only your unrevealed rolls without them, and adding one shows it in common", async () => {
@@ -376,14 +382,40 @@ describe("Someone's profile header", () => {
   it("shows how many friends they have, singular and plural", async () => {
     fetchUser.mockResolvedValue(userProfile(lu, { isFriend: false, canSee: false, friendCount: 1, mutualCount: 1 }));
     await renderRouter(routes, { initialUrl: "/user/u9" });
-    expect(await screen.findByRole("button", { name: "1 amigo · 1 en común" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "1 amigo" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "1 amigo en común" })).toBeVisible();
   });
 
   it("adds how many are in common", async () => {
     fetchUser.mockResolvedValue(userProfile(lu, { isFriend: false, canSee: false, friendCount: 12, mutualCount: 3 }));
     await renderRouter(routes, { initialUrl: "/user/u9" });
 
-    expect(await screen.findByRole("button", { name: "12 amigos · 3 en común" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "12 amigos" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "3 amigos en común" })).toBeVisible();
+  });
+
+  it("shows their counts and mutual friends", async () => {
+    fetchUser.mockResolvedValue(userProfile(lu, { friendCount: 48, mutualCount: 3, rollCount: 5, featuredCount: 21 }));
+    await renderRouter(routes, { initialUrl: "/user/u9" });
+
+    expect(await screen.findByRole("button", { name: "5 rollos, 21 fotos, 48 amigos" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "3 amigos en común" })).toBeVisible();
+  });
+
+  it("shows only friends on a private profile", async () => {
+    fetchUser.mockResolvedValue(userProfile(lu, { isFriend: false, canSee: false, friendCount: 48, mutualCount: 3, rollCount: null, featuredCount: null }));
+    await renderRouter(routes, { initialUrl: "/user/u9" });
+
+    expect(await screen.findByRole("button", { name: "48 amigos" })).toBeVisible();
+    expect(screen.getByText("Este perfil es privado")).toBeVisible();
+  });
+
+  it("hides rolls and photos on a blocked profile even if the server sends them", async () => {
+    fetchUser.mockResolvedValue(userProfile(lu, { blockedByMe: true, friendCount: 48, mutualCount: 3, rollCount: 5, featuredCount: 21 }));
+    await renderRouter(routes, { initialUrl: "/user/u9" });
+
+    expect(await screen.findByRole("button", { name: "48 amigos" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /rollos|fotos/ })).toBeNull();
   });
 
   it("without friends in common it only shows the count", async () => {

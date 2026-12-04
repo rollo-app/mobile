@@ -42,6 +42,21 @@ export default function RootLayout() {
 }
 
 /**
+ * Bottom sheets: the system draws them translucent (glass on iOS 26), and the content only paints as far as it
+ * reaches (not the bottom inset, nor the leftover of a `fitToContents` sheet). `contentStyle` colors the whole
+ * screen view, so the sheet is solid; the color is the one the sheet's content uses.
+ */
+const sheet = (detents: number[] | "fitToContents", background: typeof colors.background) =>
+  ({
+    presentation: "formSheet",
+    sheetAllowedDetents: detents,
+    sheetGrabberVisible: true,
+    contentStyle: { backgroundColor: background },
+  }) as const;
+const groupedSheet = (detents: number[] | "fitToContents") => sheet(detents, colors.groupedBackground);
+const plainSheet = (detents: number[] | "fitToContents") => sheet(detents, colors.background);
+
+/**
  * Nothing of the app is reachable without a session and a name: the gate shows the login, the
  * "Completá tu perfil" step or the app. A 401 anywhere clears the session and lands back on the login.
  */
@@ -91,22 +106,13 @@ function RootStack() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="create" options={{ title: "Nuevo rollo", presentation: "modal" }} />
           <Stack.Screen name="edit-trip" options={{ title: "Editar rollo", presentation: "modal" }} />
-          <Stack.Screen
-            name="trips"
-            options={{
-              title: "Tus rollos",
-              presentation: "formSheet",
-              sheetAllowedDetents: [0.5, 1],
-              sheetGrabberVisible: true,
-            }}
-          />
+          {/* Admins drag a band over the cover to pick the part the Rollos list shows (after a new cover and from Ajustes). */}
+          <Stack.Screen name="cover-focus" options={{ title: "Ajustar banner", presentation: "modal" }} />
           <Stack.Screen
             name="add-friends"
             options={{
               title: "Sumar amigos",
-              presentation: "formSheet",
-              sheetAllowedDetents: [0.6, 1],
-              sheetGrabberVisible: true,
+              ...groupedSheet([0.6, 1]),
             }}
           />
           {/* "Ver todos" in a roll's "En el rollo": the full members list, with search. */}
@@ -117,6 +123,12 @@ function RootStack() {
           <Stack.Screen name="event-groups" options={{ title: "Grupos" }} />
           <Stack.Screen name="my-groups" options={{ title: "Sumarme a otro grupo" }} />
           <Stack.Screen name="event-qr" options={{ title: "Código QR" }} />
+          <Stack.Screen name="share-story" options={{ title: "Compartir", presentation: "modal" }} />
+          <Stack.Screen name="share-pick" options={{ title: "Elegir fotos", presentation: "modal" }} />
+          {/* Organizers pick the contest's finalists between the end of the event and the reveal. */}
+          {/* Vote, tie-break and result of the photo contest. */}
+          <Stack.Screen name="contest" options={{ title: "Concurso de fotos" }} />
+          <Stack.Screen name="contest-picks" options={{ title: "Elegí las finalistas" }} />
           <Stack.Screen name="settings" options={{ title: "Ajustes" }} />
           <Stack.Screen name="notifications" options={{ title: "Notificaciones" }} />
           {/* "¿Te avisamos…?", once, after creating or joining a roll. */}
@@ -124,9 +136,7 @@ function RootStack() {
             name="push-primer"
             options={{
               headerShown: false,
-              presentation: "formSheet",
-              sheetAllowedDetents: "fitToContents",
-              sheetGrabberVisible: true,
+              ...groupedSheet("fitToContents"),
             }}
           />
           <Stack.Screen name="blocked" options={{ title: "Bloqueados" }} />
@@ -141,27 +151,28 @@ function RootStack() {
             name="edit-profile"
             options={{
               title: "Editar perfil",
-              presentation: "formSheet",
-              sheetAllowedDetents: [0.6, 1],
-              sheetGrabberVisible: true,
+              ...groupedSheet([0.6, 1]),
             }}
           />
           <Stack.Screen
             name="info/[topic]"
             options={{
               headerShown: false,
-              presentation: "formSheet",
-              sheetAllowedDetents: "fitToContents",
-              sheetGrabberVisible: true,
+              ...groupedSheet("fitToContents"),
+            }}
+          />
+          <Stack.Screen
+            name="member"
+            options={{
+              headerShown: false,
+              ...groupedSheet("fitToContents"),
             }}
           />
           <Stack.Screen
             name="offline-maps"
             options={{
               title: "Mapa sin señal",
-              presentation: "formSheet",
-              sheetAllowedDetents: [0.5, 1],
-              sheetGrabberVisible: true,
+              ...groupedSheet([0.5, 1]),
             }}
           />
           {/* No swipe to dismiss: once shot, the only way out of the caption screen is sending it. */}
@@ -172,10 +183,17 @@ function RootStack() {
           <Stack.Screen name="intro" options={{ presentation: "fullScreenModal", headerShown: false, gestureEnabled: false }} />
           {/* The lock → camera moment when a roll starts. */}
           <Stack.Screen name="roll-started" options={{ presentation: "fullScreenModal", headerShown: false }} />
+          {/* The photo contest's winner, developed in the darkroom: once per event, over the contest or the gallery. */}
+          <Stack.Screen
+            name="contest-winner"
+            options={{ presentation: "fullScreenModal", headerShown: false, contentStyle: { backgroundColor: screenBackgrounds.reveal } }}
+          />
           <Stack.Screen
             name="reveal"
             options={{ presentation: "fullScreenModal", headerShown: false, contentStyle: { backgroundColor: screenBackgrounds.reveal } }}
           />
+          {/* The roll's video (route or summary), full screen over black. */}
+          <Stack.Screen name="roll-video" options={{ presentation: "fullScreenModal", headerShown: false, contentStyle: { backgroundColor: "#000000" } }} />
           <Stack.Screen
             name="presentation"
             options={{
@@ -194,9 +212,7 @@ function RootStack() {
             name="comments/[mediaId]"
             options={{
               title: "Comentarios",
-              presentation: "formSheet",
-              sheetAllowedDetents: [0.6, 1],
-              sheetGrabberVisible: true,
+              ...plainSheet([0.6, 1]),
             }}
           />
           <Stack.Screen

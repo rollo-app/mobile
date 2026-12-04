@@ -74,13 +74,17 @@ function tripDetail(momentMode: "off" | "photo" | "photo_selfie"): actions.TripD
       momentWindowStart: 540,
       momentWindowEnd: 1380,
       originals: keepOriginals,
+      description: null,
+      contest: null,
       type: "trip",
       coverUrl: null,
+      coverFocusY: null,
       groups: [],
       createdBy: null,
     },
     me: { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false, groupIds: [] },
     members: [],
+    memberCount: ([]).length,
     today: { date: localDay(Date.now(), TZ), photosLeft: 7, videosLeft: 0 },
     totalUploaded: 0,
   };
@@ -110,7 +114,7 @@ beforeEach(async () => {
 });
 
 async function openMoment(at: number, extra = `&trip=${SUR}`) {
-  await renderRouter(routes, { initialUrl: "/roll" });
+  await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
   await act(async () => router.push(`/moment?day=${MOMENT_DAY}&at=${at}${extra}` as never));
 }
 
@@ -150,7 +154,7 @@ describe("Moment", () => {
     await fireEvent.changeText(await screen.findByLabelText("Caption"), "el momento");
     await fireEvent.press(screen.getByRole("button", { name: "Mandar al rollo" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     const items = await queue.pending("u1");
     expect(items).toHaveLength(2);
     const main = items.find((i) => i.pairedWith == null)!;
@@ -172,7 +176,7 @@ describe("Moment", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sacar foto" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Mandar al rollo" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     const items = await queue.pending("u1");
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ momentDay: MOMENT_DAY, pairedWith: null });
@@ -196,7 +200,7 @@ describe("Moment", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sacar foto" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Mandar al rollo" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     const items = await queue.pending("u1");
     const main = items.find((i) => i.pairedWith == null)!;
     const linked = items.find((i) => i.pairedWith != null)!;
@@ -240,7 +244,7 @@ describe("Moment", () => {
     expect(screen.queryByTestId("camera-front")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Mandar al rollo" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     const items = await queue.pending("u1");
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ momentDay: MOMENT_DAY, pairedWith: null });
@@ -261,7 +265,7 @@ describe("Moment", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Sacar foto" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Mandar al rollo" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith(`moment.${SUR}.${MOMENT_DAY}`);
     await waitFor(() => expect(screen.queryByText(/Tu momento/)).toBeNull());
     (Notifications.getPresentedNotificationsAsync as jest.Mock).mockResolvedValue([]);
@@ -273,7 +277,7 @@ describe("Moment", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Sacar foto" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Mandar al rollo" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     expect((await queue.pending("u1"))[0]).toMatchObject({ tripId: SUR });
   });
 
@@ -281,7 +285,7 @@ describe("Moment", () => {
     await openMoment(Date.now() - 10_000);
     await fireEvent.press(await screen.findByRole("button", { name: "Cerrar" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     expect(await queue.pending("u1")).toHaveLength(0);
   });
 
@@ -303,7 +307,7 @@ describe("Moment", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sacar foto" }));
 
     await fireEvent.press(await screen.findByRole("button", { name: "Mandar al rollo" }));
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     expect(await queue.pending("u1")).toHaveLength(2);
   });
 
@@ -339,7 +343,7 @@ describe("Moment", () => {
     await openMoment(Date.now() - 10_000);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Cerrar" }));
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     useCameraPermission.mockReset();
     useCameraPermission.mockReturnValue(vision.__granted);
   });

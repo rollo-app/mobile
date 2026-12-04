@@ -14,7 +14,7 @@ import * as friendActions from "@/features/friends/actions";
 import * as profileActions from "@/features/profile/actions";
 import * as actions from "@/features/trips/actions";
 import { getSessionToken } from "@/storage/session";
-import { signInAs, tripSummary, USER } from "@/test/account";
+import { signInAs, stubOwnProfile, tripSummary, USER } from "@/test/account";
 import { memoryDb } from "@/test/sqlite-memory";
 import "@/test/reanimated";
 import { routes } from "@/test/routes";
@@ -70,8 +70,11 @@ const tripDetail = (): actions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
@@ -80,6 +83,10 @@ const tripDetail = (): actions.TripDetail => ({
     { id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false },
     { id: "m2", userId: "u2", name: "Fede", username: "fede.s", avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
   ],
+  memberCount: ([
+    { id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false },
+    { id: "m2", userId: "u2", name: "Fede", username: "fede.s", avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
+  ]).length,
   today: { date: "2027-01-05", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });
@@ -106,6 +113,7 @@ const sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions");
 
 beforeEach(() => {
   jest.mocked(friendActions).fetchFriends.mockResolvedValue([]);
+  stubOwnProfile();
   jest.mocked(moderationActions).fetchBlocked.mockResolvedValue([]);
   mocked.fetchTrip.mockResolvedValue(tripDetail());
   mocked.fetchFeedPage.mockResolvedValue({ revealed: false, revealAt: Date.now() + DAY, items: [], nextCursor: null });
@@ -552,7 +560,7 @@ describe("Login", () => {
     await signInAs({ trips: [] });
     mockApi({ "GET /me/trips": json(401, { error: "Sesión inválida, volvé a entrar" }) });
     mocked.fetchMyTrips.mockImplementation(jest.requireActual("@/features/trips/actions").fetchMyTrips);
-    await renderRouter(routes, { initialUrl: "/trips" });
+    await renderRouter(routes, { initialUrl: "/roll" });
     await act(async () => {
       await jest.requireActual("@/api/query-client").queryClient.invalidateQueries({ queryKey: ["myTrips"] });
     });
@@ -954,7 +962,7 @@ describe("Perfil", () => {
   beforeEach(() => signInAs({ trips: [tripSummary(SUR, "Viaje al sur")] }));
 
   it("shows the members' handles under their names", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     // The board no longer lists the members: their handles show in the members list.
     await fireEvent.press(await screen.findByRole("button", { name: /^Personas/ }));
 

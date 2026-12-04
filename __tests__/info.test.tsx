@@ -23,13 +23,17 @@ const detail = (): actions.TripDetail => ({
     dailyPhotoLimit: 10, dailyVideoLimit: 3, featuringDisabled: false, maxMembers: 15, photoLimitMode: "daily", totalPhotoLimit: null,
     momentMode: "off", momentWindowStart: 540, momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
   me,
   members: [me],
+  memberCount: ([me]).length,
   today: { date: "2027-01-05", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 1,
 });
@@ -75,7 +79,7 @@ describe("info buttons", () => {
     opensSheet("/settings", topic),
   );
 
-  it("the board's invite section opens the code sheet", () => opensSheet("/roll", "inviteCode"));
+  it("the board's invite section opens the code sheet", () => opensSheet(`/roll/${SUR}`, "inviteCode"));
 
   it("the offline map info does not open the zones", async () => {
     await renderRouter(routes, { initialUrl: "/settings" });

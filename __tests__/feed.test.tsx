@@ -49,8 +49,11 @@ const detail = (role: "admin" | "member" = "admin"): actions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
@@ -59,6 +62,10 @@ const detail = (role: "admin" | "member" = "admin"): actions.TripDetail => ({
     { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role, isCreator: false, blockedByMe: false },
     { id: "m2", userId: "u-m2", name: "Fede", username: null, avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
   ],
+  memberCount: ([
+    { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role, isCreator: false, blockedByMe: false },
+    { id: "m2", userId: "u-m2", name: "Fede", username: null, avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
+  ]).length,
   today: { date: "2027-01-12", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });

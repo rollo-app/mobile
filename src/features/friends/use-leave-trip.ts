@@ -12,7 +12,7 @@ import { leaveTrip } from "./actions";
 
 /**
  * "Salirme del rollo": asks first; on success the roll leaves your list. From the board (`"board"`) you land back on
- * the roll tab; from "Tus rollos" (`"list"`, "Eliminar") you stay in the list. A revealed roll can't be rejoined
+ * the roll screen; from the Rollos list (`"list"`, "Eliminar") you stay in the list. A revealed roll can't be rejoined
  * with the code, so the warning changes with `revealed`.
  */
 export function useLeaveTrip(tripId: string, tripName: string, { revealed, copy = "board" }: { revealed: boolean; copy?: "board" | "list" }) {
@@ -28,6 +28,8 @@ export function useLeaveTrip(tripId: string, tripName: string, { revealed, copy 
       });
       await bestEffort(() => cancelMomentNotifications(tripId));
       await bestEffort(() => queryClient.invalidateQueries({ queryKey: myTripsKey }));
+      // Your own Perfil stays mounted with a cached `rollCount`: refresh every cached user (prefix) so it doesn't go stale.
+      await bestEffort(() => queryClient.invalidateQueries({ queryKey: ["user"] }));
       await bestEffort(() => queryClient.removeQueries({ queryKey: tripKey(tripId) }));
       if (copy === "board") router.dismissTo("/roll");
     },

@@ -14,6 +14,7 @@ import MapLayout from "../../app/(tabs)/map/_layout";
 import MapScreen from "../../app/(tabs)/map/index";
 import RollLayout from "../../app/(tabs)/roll/_layout";
 import RollScreen from "../../app/(tabs)/roll/index";
+import RollByIdScreen from "../../app/(tabs)/roll/[tripId]";
 import MeLayout from "../../app/(tabs)/me/_layout";
 import MeActivityScreen from "../../app/(tabs)/me/activity";
 import MeLikesScreen from "../../app/(tabs)/me/likes";
@@ -26,9 +27,15 @@ import BlockedScreen from "../../app/blocked";
 import AddFriendsScreen from "../../app/add-friends";
 import CaptureScreen from "../../app/capture";
 import CommentsRoute from "../../app/comments/[mediaId]";
+import ContestRoute from "../../app/contest";
+import ContestPicksRoute from "../../app/contest-picks";
+import ContestWinnerRoute from "../../app/contest-winner";
+import CoverFocusRoute from "../../app/cover-focus";
 import CreateScreen from "../../app/create";
 import EventGroupsRoute from "../../app/event-groups";
 import EventQrRoute from "../../app/event-qr";
+import SharePickRoute from "../../app/share-pick";
+import ShareStoryRoute from "../../app/share-story";
 import MyGroupsRoute from "../../app/my-groups";
 import EditTripRoute from "../../app/edit-trip";
 import WorstCaseRoute from "../../app/dev/worst-case";
@@ -46,14 +53,15 @@ import OfflineMapsScreen from "../../app/offline-maps";
 import PushPrimerRoute from "../../app/push-primer";
 import PresentationScreen from "../../app/presentation";
 import RevealRoute from "../../app/reveal";
+import RollVideoRoute from "../../app/roll-video";
 import IntroRoute from "../../app/intro";
+import MemberRoute from "../../app/member";
 import RollMembersRoute from "../../app/roll-members";
 import RollSettingsRoute from "../../app/roll-settings";
 import RollStartedScreen from "../../app/roll-started";
 import PhotoRoute from "../../app/photo/[id]";
 import FeaturedRoute from "../../app/featured/[userId]/[mediaId]";
 import SettingsScreen from "../../app/settings";
-import TripsScreen from "../../app/trips";
 import UserProfileRoute from "../../app/user/[id]";
 import UserFriendsRoute from "../../app/user/[id]/friends";
 
@@ -66,9 +74,9 @@ export const routes = {
   "info/[topic]": InfoRoute,
   create: CreateScreen,
   "edit-trip": EditTripRoute,
+  "cover-focus": CoverFocusRoute,
   "crop-avatar": CropAvatarScreen,
   "crop-cover": CropCoverScreen,
-  trips: TripsScreen,
   "edit-profile": EditProfileScreen,
   settings: SettingsScreen,
   notifications: NotificationsRoute,
@@ -83,11 +91,18 @@ export const routes = {
   "push-primer": PushPrimerRoute,
   presentation: PresentationScreen,
   reveal: RevealRoute,
+  "roll-video": RollVideoRoute,
   intro: IntroRoute,
+  member: MemberRoute,
   "roll-members": RollMembersRoute,
   "event-groups": EventGroupsRoute,
+  contest: ContestRoute,
+  "contest-picks": ContestPicksRoute,
+  "contest-winner": ContestWinnerRoute,
   "my-groups": MyGroupsRoute,
   "event-qr": EventQrRoute,
+  "share-story": ShareStoryRoute,
+  "share-pick": SharePickRoute,
   "roll-settings": RollSettingsRoute,
   "roll-started": RollStartedScreen,
   "photo/[id]": PhotoRoute,
@@ -103,6 +118,7 @@ export const routes = {
   "(tabs)/_layout": TabsLayout,
   "(tabs)/roll/_layout": RollLayout,
   "(tabs)/roll/index": RollScreen,
+  "(tabs)/roll/[tripId]": RollByIdScreen,
   "(tabs)/map/_layout": MapLayout,
   "(tabs)/map/index": MapScreen,
   "(tabs)/camera": CameraTab,

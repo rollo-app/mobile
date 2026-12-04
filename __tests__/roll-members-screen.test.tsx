@@ -55,13 +55,17 @@ const detail = (me: Member, members: Member[]): tripActions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: { userId: "u1", name: "Juani" },
   },
   me: { ...me, groupIds: [] },
   members: members.map((x) => (x.id === me.id ? me : x)),
+  memberCount: (members.map((x) => (x.id === me.id ? me : x))).length,
   today: { date: "2027-01-05", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });
@@ -74,7 +78,7 @@ let alert: jest.SpyInstance;
 async function openBoard(d: tripActions.TripDetail) {
   trips.fetchTrip.mockResolvedValue(d);
   await setActiveTripId(SUR);
-  await renderRouter(routes, { initialUrl: "/roll" });
+  await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
   await screen.findByText("Personas");
 }
 async function openMembers(d: tripActions.TripDetail) {
@@ -158,10 +162,11 @@ describe("Integrantes screen", () => {
     expect(screen.getByText("No hay integrantes con ese nombre.")).toBeVisible();
   });
 
-  it("tapping a member opens their profile", async () => {
+  it("tapping a member opens their card", async () => {
     await openMembers(detail(creator, big));
     await fireEvent.press(screen.getByRole("button", { name: "José Gómez" }));
-    await waitFor(() => expect(screen).toHavePathname("/user/u3"));
+    await waitFor(() => expect(screen).toHavePathname("/member"));
+    expect(screen).toHaveSearchParams({ tripId: SUR, memberId: "m3" });
   });
 
   it("keeps the role actions for an admin and applies them", async () => {

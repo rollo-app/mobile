@@ -1,7 +1,7 @@
 import { keepOriginals } from "@/test/trip";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import "@/test/reanimated";
-import { Dimensions, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import * as profileActions from "@/features/profile/actions";
 import * as actions from "@/features/trips/actions";
 import { hasSeenPresentation, markPresentationSeen } from "@/storage/presentation";
@@ -10,7 +10,7 @@ import { signInAs, tripSummary } from "@/test/account";
 import { routes } from "@/test/routes";
 import { RollDates } from "@/features/roll/roll-dates";
 import { UploadStatusSection } from "@/features/capture/upload-status-section";
-import { colors, spacing } from "@/ui/theme";
+import { colors, spacing, type } from "@/ui/theme";
 // The navigation bar is drawn natively: its options are read from the container instead.
 import { navigationRef } from "expo-router/build/global-state/navigationRef";
 
@@ -50,14 +50,18 @@ const detail = (over: Partial<actions.TripDetail["trip"]> = {}): actions.TripDet
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
     ...over,
   },
   me: { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false, groupIds: [] },
   members: [{ id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }],
+  memberCount: ([{ id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }]).length,
   today: { date: "2027-01-12", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });
@@ -74,42 +78,38 @@ beforeEach(async () => {
 });
 
 describe("revealed roll", () => {
-  it("the header title follows the active trip when it switches to a revealed one", async () => {
+  // The roll's header is native: its title is the stack screen's `title` option (plain trip name).
+  const headerOptions = () => navigationRef.getCurrentOptions() as { title?: string; headerTitle?: unknown };
+
+  it("the header title is the trip's name and doesn't follow a switch of the active roll", async () => {
     const upcoming = detail({ revealed: false, startsAt: Date.now() + DAY, endsAt: Date.now() + 2 * DAY, revealAt: Date.now() + 3 * DAY });
     mocked.fetchTrip.mockImplementation(async (id: string) =>
       id === SUR ? upcoming : detail({ id: OTRO, name: "Bariloche" }),
     );
     await markPresentationSeen(OTRO);
-    await setActiveTripId(OTRO);
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
-    // The Rollo tab's header comes first in the tree (the Mapa tab has its own title).
-    const rollTitle = () => screen.getAllByLabelText(/, cambiar de rollo$/)[0]?.props.accessibilityLabel;
-    // Open the revealed trip first so its detail is cached and the switch back to it is instant.
+    await renderRouter(testRoutes, { initialUrl: `/roll/${OTRO}` });
     await screen.findByText("Este rollo no tiene fotos");
+    await waitFor(() => expect(headerOptions().title).toBe("Bariloche"));
+    // `title` stays the name (back button, VoiceOver); the bar shows the Galería | Rollo control instead.
+    expect(headerOptions().headerTitle).toEqual(expect.any(Function));
 
     await act(async () => {
       await setActiveTripId(SUR);
     });
-    await waitFor(() => expect(screen.queryByText("Personas")).not.toBeNull());
-    expect(rollTitle()).toBe("Viaje al sur, cambiar de rollo");
 
-    await act(async () => {
-      await setActiveTripId(OTRO);
-    });
-
-    await waitFor(() => expect(screen.queryByText("Este rollo no tiene fotos")).not.toBeNull());
-    expect(rollTitle()).toBe("Bariloche, cambiar de rollo");
+    // The open roll keeps its content: only opening another one from Rollos changes it.
+    expect(screen.queryByText("Este rollo no tiene fotos")).not.toBeNull();
+    expect(headerOptions().title).toBe("Bariloche");
+    for (let i = 0; i < 20; i++) await Promise.resolve();
   });
 
-  it("the gallery header title is narrower than the board's so it clears the toolbar", async () => {
-    mocked.fetchTrip.mockResolvedValue(detail());
-    await markPresentationSeen(SUR);
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
-    await screen.findByText("Este rollo no tiene fotos");
+  it("opening a roll by id titles the header with that roll's name", async () => {
+    mocked.fetchTrip.mockImplementation(async (id: string) => (id === OTRO ? detail({ id: OTRO, name: "Bariloche" }) : detail()));
+    await markPresentationSeen(OTRO);
+    await renderRouter(testRoutes, { initialUrl: `/roll/${OTRO}` });
 
-    const button = screen.getAllByLabelText(/, cambiar de rollo$/)[0]!;
-    const style = StyleSheet.flatten(typeof button.props.style === "function" ? button.props.style({ pressed: false }) : button.props.style);
-    expect(style.maxWidth).toBe(Dimensions.get("window").width * 0.45);
+    await screen.findByText("Este rollo no tiene fotos");
+    await waitFor(() => expect(headerOptions().title).toBe("Bariloche"));
   });
 
   it("while selecting in the gallery the header shows how many are selected instead of the trip", async () => {
@@ -131,21 +131,36 @@ describe("revealed roll", () => {
     });
     mocked.fetchFeedPage.mockResolvedValue({ nextCursor: null, revealed: true, revealAt: Date.now() - DAY, items: [photo("a"), photo("b")] });
     await markPresentationSeen(SUR);
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     await screen.findByRole("button", { name: "Seleccionar" });
-    const tripTitle = () => screen.queryAllByLabelText("Viaje al sur, cambiar de rollo");
-    expect(tripTitle().length).toBeGreaterThan(0);
-
     await fireEvent.press(screen.getByRole("button", { name: "Seleccionar" }));
     await waitFor(() => expect(screen.getByRole("header", { name: "Seleccioná fotos" })).toBeTruthy());
-    const before = tripTitle().length;
-
+    expect(headerOptions().headerTitle).toEqual(expect.any(Function));
     await fireEvent.press(screen.getByRole("button", { name: "Seleccionar todo" }));
     await waitFor(() => expect(screen.getByRole("header", { name: "2 seleccionadas" })).toBeTruthy());
 
     await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(screen.queryByRole("header", { name: /seleccion/i })).toBeNull());
-    expect(tripTitle().length).toBe(before + 1);
+    expect(headerOptions().title).toBe("Viaje al sur");
+    // Back to the idle state: the bar's title is the Galería | Rollo control again.
+    expect(headerOptions().headerTitle).toEqual(expect.any(Function));
+    expect(screen.getByRole("button", { name: "Galería" })).toBeTruthy();
+  });
+
+  it("while selecting, the Galería | Rollo control leaves the bar (the selection count takes its place)", async () => {
+    mocked.fetchTrip.mockResolvedValue(detail());
+    mocked.fetchFeedPage.mockResolvedValue({
+      nextCursor: null,
+      revealed: true,
+      revealAt: Date.now() - DAY,
+      items: [item("a", "photo")],
+    });
+    await markPresentationSeen(SUR);
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
+    await fireEvent.press(await screen.findByRole("button", { name: "Seleccionar" }));
+    await screen.findByRole("header", { name: "Seleccioná fotos" });
+    expect(screen.queryByRole("button", { name: "Galería" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rollo" })).toBeNull();
   });
 
   it("opens the reveal automatically the first time, and only once", async () => {
@@ -162,7 +177,7 @@ describe("revealed roll", () => {
         },
       ],
     });
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByTestId("reveal-surface")).toBeTruthy();
     expect(screen).toHavePathname("/reveal");
@@ -172,18 +187,18 @@ describe("revealed roll", () => {
   it("doesn't open it again once seen", async () => {
     mocked.fetchTrip.mockResolvedValue(detail());
     await markPresentationSeen(SUR);
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
 
     await screen.findByText("Este rollo no tiene fotos");
-    expect(screen).toHavePathname("/roll");
+    expect(screen).toHavePathname(`/roll/${SUR}`);
   });
 
   it("an ended roll that isn't revealed keeps the board and doesn't open the presentation", async () => {
     mocked.fetchTrip.mockResolvedValue(detail({ revealed: false, revealAt: Date.now() + DAY }));
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByText("Personas")).toBeVisible();
-    expect(screen).toHavePathname("/roll");
+    expect(screen).toHavePathname(`/roll/${SUR}`);
   });
 });
 
@@ -203,7 +218,7 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("before the reveal there's no segmented control and the board keeps only the reveal date", async () => {
     mocked.fetchTrip.mockResolvedValue(detail({ revealed: false, revealAt: Date.now() + DAY }));
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByText("Se revela")).toBeVisible();
     expect(screen.queryByText("Fechas")).toBeNull();
@@ -213,7 +228,7 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("after the reveal the gallery comes first, under a Galería | Rollo control", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByTestId("gallery-list")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Galería" })).toBeVisible();
@@ -222,17 +237,54 @@ describe("revealed roll: Galería | Rollo", () => {
     expect(screen.queryByText("Fechas")).toBeNull();
   });
 
-  // The header is opaque, so the row sits in the normal flow right under it, and nothing pads the views' tops.
-  it("puts the Galería | Rollo row in the flow under the header, and the gallery right below it", async () => {
+  it("the Galería | Rollo control is the bar's title view and there is no row under the bar", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     const list = await screen.findByTestId("gallery-list");
 
-    const row = StyleSheet.flatten(screen.getByTestId("revealed-roll-controls").props.style);
-    expect(row).toMatchObject({ paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: colors.background });
-    expect(row.position).toBeUndefined();
-    expect(row.top).toBeUndefined();
+    expect(screen.queryByTestId("revealed-roll-controls")).toBeNull();
+    expect((navigationRef.getCurrentOptions() as { headerTitle?: unknown }).headerTitle).toEqual(expect.any(Function));
     expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingTop).toBeUndefined();
+  });
+
+  it.each([
+    ["gallery", ""],
+    ["Rollo", "?view=roll"],
+  ])("the roll's name is a large header at the top of %s", async (_name, query) => {
+    await revealedWithMedia();
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}${query}` });
+    const title = await screen.findByRole("header", { name: "Viaje al sur" });
+
+    expect(title.props.numberOfLines).toBe(2);
+    expect(StyleSheet.flatten(title.props.style)).toMatchObject({ fontSize: type.largeTitle.fontSize });
+  });
+
+  it("shows Seleccionar in Galería only, and pressing it starts selecting", async () => {
+    await revealedWithMedia();
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
+    await screen.findByTestId("gallery-list");
+    expect(screen.getByText("1 foto · 1 video · 1 persona · 4 días")).toBeVisible();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Rollo" }));
+    await screen.findByText("Personas");
+    expect(screen.queryByRole("button", { name: "Seleccionar" })).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Galería" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Seleccionar" }));
+    expect(await screen.findByRole("header", { name: "Seleccioná fotos" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Seleccionar" })).toBeNull();
+  });
+
+  it("a very long name wraps in two lines and keeps Seleccionar on screen", async () => {
+    await revealedWithMedia();
+    const long = "Un viaje larguísimo por toda la Patagonia con todos los amigos de la facultad y más";
+    mocked.fetchTrip.mockResolvedValue(detail({ name: long }));
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
+
+    const title = await screen.findByRole("header", { name: long });
+    expect(title.props.numberOfLines).toBe(2);
+    expect(title.props.ellipsizeMode).toBe("tail");
+    expect(screen.getByRole("button", { name: "Seleccionar" })).toBeVisible();
   });
 
   describe("full-quality originals notice", () => {
@@ -246,21 +298,21 @@ describe("revealed roll: Galería | Rollo", () => {
 
     it("shows the expiry date in the Rollo segment", async () => {
       await withOriginals(EXPIRING);
-      await renderRouter(testRoutes, { initialUrl: "/roll?view=roll" });
+      await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}?view=roll` });
       await screen.findByText("Personas");
       expect(screen.getByText(SOON)).toBeVisible();
     });
 
     it("shows the expiry date at the top of the gallery", async () => {
       await withOriginals(EXPIRING);
-      await renderRouter(testRoutes, { initialUrl: "/roll" });
+      await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
       await screen.findByTestId("gallery-list");
       expect(await screen.findByText(SOON)).toBeVisible();
     });
 
     it("tells they were deleted once purged", async () => {
       await withOriginals({ ...EXPIRING, purged: true });
-      await renderRouter(testRoutes, { initialUrl: "/roll?view=roll" });
+      await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}?view=roll` });
       await screen.findByText("Personas");
       expect(screen.queryByText(SOON)).toBeNull();
       expect(screen.getAllByText(GONE).length).toBeGreaterThan(0);
@@ -268,27 +320,26 @@ describe("revealed roll: Galería | Rollo", () => {
 
     it("shows nothing when the roll keeps its originals", async () => {
       await withOriginals({ keep: true, expiresAt: null, purged: false });
-      await renderRouter(testRoutes, { initialUrl: "/roll?view=roll" });
+      await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}?view=roll` });
       await screen.findByText("Personas");
       expect(screen.queryByText(/máxima calidad/)).toBeNull();
     });
   });
 
-  it("'Rollo' starts right below the row, on the grouped background", async () => {
+  it("'Rollo' starts with the name, on the grouped background, without extra padding on top", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll?view=roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}?view=roll` });
     await screen.findByText("Personas");
 
-    const row = StyleSheet.flatten(screen.getByTestId("revealed-roll-controls").props.style);
-    expect(row.backgroundColor).toBe(colors.groupedBackground);
     const overview = StyleSheet.flatten(screen.getByTestId("roll-overview").props.contentContainerStyle);
     expect(overview).toMatchObject({ padding: spacing.md });
     expect(overview.paddingTop).toBeUndefined();
+    expect(screen.getAllByText("1 foto · 1 video · 1 persona · 4 días")).toHaveLength(1);
   });
 
   it("after the reveal the header is solid with the same background as the row, without a hairline", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     await screen.findByTestId("gallery-list");
 
     await waitFor(() =>
@@ -306,7 +357,7 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("before the reveal the header keeps its default look", async () => {
     mocked.fetchTrip.mockResolvedValue(detail({ revealed: false, revealAt: Date.now() + DAY }));
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     await screen.findByText("Personas");
 
     const options = navigationRef.getCurrentOptions() as Record<string, unknown>;
@@ -316,7 +367,7 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("the gallery menu no longer has 'Sobre el rollo'", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByRole("menuitem", { name: "Guardar todo en Fotos" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Sobre el rollo" })).toBeNull();
@@ -324,13 +375,13 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("'Rollo' shows the summary, the uploads and the people row, without the invite (nobody joins a revealed rollo), without the gallery toolbar", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     await screen.findByTestId("gallery-list");
     jest.mocked(RollDates).mockClear();
 
     await fireEvent.press(screen.getByRole("button", { name: "Rollo" }));
 
-    expect(screen).toHaveSearchParams({ view: "roll" });
+    expect(screen).toHaveSearchParams({ tripId: SUR, view: "roll" });
     expect(await screen.findByText("1 foto · 1 video · 1 persona · 4 días")).toBeVisible();
     expect(screen.queryByText("Fechas")).toBeNull();
     expect(jest.mocked(RollDates)).not.toHaveBeenCalled();
@@ -346,7 +397,7 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("the gear for Ajustes del rollo is in 'Rollo' but not in the gallery view, and opens the settings", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     await screen.findByTestId("gallery-list");
     expect(screen.queryByRole("button", { name: "Ajustes del rollo" })).toBeNull();
 
@@ -359,7 +410,7 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("going back to 'Galería' keeps the same gallery mounted", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}` });
     const list = await screen.findByTestId("gallery-list");
 
     await fireEvent.press(screen.getByRole("button", { name: "Rollo" }));
@@ -373,14 +424,14 @@ describe("revealed roll: Galería | Rollo", () => {
 
   it("/roll?view=roll opens straight on 'Rollo'", async () => {
     await revealedWithMedia();
-    await renderRouter(testRoutes, { initialUrl: "/roll?view=roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}?view=roll` });
 
     expect(await screen.findByText("Personas")).toBeVisible();
     expect(screen.getByText("1 foto · 1 video · 1 persona · 4 días")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Seleccionar" })).toBeNull();
   });
 
-  it("tapping a member in 'Rollo' opens their profile", async () => {
+  it("tapping a member in 'Rollo' opens their card, and 'Ver perfil' their profile", async () => {
     const fetchUser = jest.spyOn(profileActions, "fetchUser").mockResolvedValue({
       user: { id: "u-m2", name: "Fede", username: "fede", avatarUrl: null, bio: null, badge: null },
       isFriend: false,
@@ -390,16 +441,20 @@ describe("revealed roll: Galería | Rollo", () => {
       canSee: false,
       friendCount: 0,
       mutualCount: 0,
+      rollCount: null,
+      featuredCount: null,
       friendRequest: "none",
     });
     const base = detail();
     const fede = { id: "m2", userId: "u-m2", name: "Fede", username: "fede", avatarUrl: null, role: "member" as const, isCreator: false, blockedByMe: false };
     mocked.fetchTrip.mockResolvedValue({ ...base, members: [...base.members, fede] });
     await markPresentationSeen(SUR);
-    await renderRouter(testRoutes, { initialUrl: "/roll?view=roll" });
+    await renderRouter(testRoutes, { initialUrl: `/roll/${SUR}?view=roll` });
 
     await fireEvent.press(await screen.findByRole("button", { name: /^Personas/ }));
     await fireEvent.press(await screen.findByRole("button", { name: "Fede" }));
+    await waitFor(() => expect(screen).toHavePathname("/member"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Ver perfil" }));
 
     await waitFor(() => expect(screen).toHavePathname("/user/u-m2"));
     expect(await screen.findByText("Este perfil es privado")).toBeVisible();

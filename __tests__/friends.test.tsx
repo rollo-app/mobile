@@ -41,13 +41,17 @@ const revealedDetail = (): tripActions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
   me: { id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false, groupIds: [] },
   members: [{ id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }],
+  memberCount: ([{ id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }]).length,
   today: { date: "2027-01-12", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });
@@ -104,7 +108,7 @@ describe("Friends", () => {
     await renderRouter(routes, { initialUrl: "/friends" });
 
     expect(await screen.findByText("Cami")).toBeVisible();
-    await waitFor(() => expect(tabBar()[0]![1]).toBe("square.grid.2x2"));
+    await waitFor(() => expect(tabBar()[0]![1]).toBe("film.stack"));
     expect(tabBar().map(([name]) => name)).toEqual(["roll", "map", "camera", "friends", "me"]);
   });
 

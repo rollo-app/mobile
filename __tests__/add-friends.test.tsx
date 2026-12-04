@@ -41,8 +41,11 @@ const detail = (over: Partial<tripActions.Trip> = {}, role: "admin" | "member" =
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
     ...over,
@@ -52,6 +55,10 @@ const detail = (over: Partial<tripActions.Trip> = {}, role: "admin" | "member" =
     { id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role, isCreator: false, blockedByMe: false },
     { id: "m5", userId: "u5", name: "Fede", username: "fede.s", avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
   ],
+  memberCount: ([
+    { id: "m1", userId: "u1", name: "Juani", username: "juani", avatarUrl: null, role, isCreator: false, blockedByMe: false },
+    { id: "m5", userId: "u5", name: "Fede", username: "fede.s", avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
+  ]).length,
   today: { date: "2027-01-05", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });
@@ -71,14 +78,14 @@ beforeEach(async () => {
 afterEach(() => alert.mockRestore());
 
 const openSheet = async () => {
-  await renderRouter(routes, { initialUrl: "/roll" });
+  await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
   await fireEvent.press(await screen.findByRole("button", { name: "Sumar amigos" }));
   await waitFor(() => expect(screen).toHavePathname("/add-friends"));
 };
 
 describe("Add friends to a roll", () => {
   it("the board offers 'Sumar amigos' next to the invite code", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByRole("button", { name: "Sumar amigos" })).toBeVisible();
     expect(screen.getByText("Invitar")).toBeVisible();
@@ -117,7 +124,7 @@ describe("Add friends to a roll", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Sumar" }));
 
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
     expect(friends.addFriendsToTrip).toHaveBeenCalledWith(SUR, ["u2", "u3"]);
     await waitFor(() => expect(trips.fetchTrip.mock.calls.length).toBeGreaterThan(before));
   });
@@ -195,7 +202,7 @@ describe("Add friends to a roll", () => {
   it("after the reveal the 'Rollo' segment no longer offers to add friends", async () => {
     trips.fetchTrip.mockResolvedValue(detail({ revealed: true, revealAt: Date.now() - DAY }));
     await markPresentationSeen(SUR);
-    await renderRouter(routes, { initialUrl: "/roll?view=roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}?view=roll` });
 
     expect(await screen.findByText("Personas")).toBeVisible();
     expect(screen.queryByText("Invitar")).toBeNull();
@@ -213,7 +220,7 @@ describe("Leaving a roll", () => {
     );
     friends.leaveTrip.mockResolvedValue();
     await setActiveTripId(SUR);
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await fireEvent.press(await screen.findByRole("button", { name: "Ajustes del rollo" }));
     const leave = await screen.findByRole("button", { name: "Salirme del rollo" });
     jest.mocked(N.cancelScheduledNotificationAsync).mockClear();
@@ -236,7 +243,7 @@ describe("Leaving a roll", () => {
   it("asks first, then leaves, goes back to the board and the roll disappears", async () => {
     friends.leaveTrip.mockResolvedValue();
     await setActiveTripId(SUR);
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await fireEvent.press(await screen.findByRole("button", { name: "Ajustes del rollo" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Salirme del rollo" }));
 
@@ -257,7 +264,7 @@ describe("Leaving a roll", () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     friends.leaveTrip.mockResolvedValue();
     await setActiveTripId(SUR);
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await fireEvent.press(await screen.findByRole("button", { name: "Ajustes del rollo" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Salirme del rollo" }));
     trips.fetchMyTrips.mockResolvedValue({ trips: [] });
@@ -271,7 +278,7 @@ describe("Leaving a roll", () => {
 
   it("the admin can't: the server's message shows inline and the roll stays", async () => {
     friends.leaveTrip.mockRejectedValue(new Error("Sos el admin: no podés salirte del rollo"));
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await fireEvent.press(await screen.findByRole("button", { name: "Ajustes del rollo" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Salirme del rollo" }));
     await confirmLeave();

@@ -30,7 +30,10 @@ jest.mock("@/features/capture/store", () => {
 // expo-file-system is native: a File that exists and uploads fine, and folders that do nothing.
 jest.mock("expo-file-system", () => {
   class File {
-    constructor(..._parts: unknown[]) {}
+    constructor(...parts: unknown[]) {
+      File.lastParts = parts;
+    }
+    static lastParts: unknown[] = [];
     uri = "file:///cache/tmp";
     get exists() {
       return true;
@@ -41,6 +44,8 @@ jest.mock("expo-file-system", () => {
     async upload(_url: string, _options?: unknown) {
       return { status: 200, body: "" };
     }
+    create(_options?: unknown) {}
+    async write(_content: unknown) {}
     delete() {
       (File as any).deleted += 1;
     }
@@ -90,6 +95,20 @@ beforeEach(() => {
 // Its gc timers (7 days) would keep Jest from exiting.
 afterEach(() => {
   (require("@/api/query-client") as typeof import("@/api/query-client")).queryClient.clear();
+});
+
+// Unmounting a screen hands its queries a gc timer of 7 days (real, not fake: TanStack's timeoutManager), and Testing
+// Library unmounts after the hooks above, so those timers outlive the test file and the process never exits. In tests
+// they don't hold the process open.
+(require("@tanstack/query-core") as typeof import("@tanstack/query-core")).timeoutManager.setTimeoutProvider({
+  setTimeout: (callback, delay) => {
+    const timer = setTimeout(callback, delay);
+    (timer as unknown as { unref?: () => void }).unref?.();
+    return timer;
+  },
+  clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+  setInterval: (callback, delay) => setInterval(callback, delay),
+  clearInterval: (timer) => clearInterval(timer as ReturnType<typeof setInterval>),
 });
 
 // MapLibre is native: in tests the map and its parts are empty views and there are no offline regions.
@@ -289,8 +308,9 @@ jest.mock("@expo/ui/swift-ui", () => {
       ),
     // Swipe actions render always visible, so tests can press them directly.
     SwipeActions: Object.assign(Wrap, { Actions: Wrap }),
-    TextField: ({ placeholder, onTextChange, modifiers }: any) =>
-      h(TextInput, { placeholder, onChangeText: onTextChange, accessibilityLabel: modifiers?.find((m: any) => m.accessibilityLabel)?.accessibilityLabel }),
+    useNativeState: (value: unknown) => ({ value }),
+    TextField: ({ placeholder, onTextChange, modifiers, text }: any) =>
+      h(TextInput, { placeholder, defaultValue: text?.value, onChangeText: onTextChange, accessibilityLabel: modifiers?.find((m: any) => m.accessibilityLabel)?.accessibilityLabel }),
     DatePicker: ({ title, selection, range, modifiers }: any) =>
       h(View, { accessibilityLabel: title, accessibilityState: { disabled: !!modifiers?.find((m: any) => "disabled" in m)?.disabled }, accessibilityValue: { text: String(selection?.getTime()) }, testID: range?.start ? String(range.start.getTime()) : undefined }),
     Stepper: ({ label, value, modifiers }: any) =>
@@ -516,10 +536,43 @@ jest.mock("@/features/reveal/darkroom-intro", () => {
       h(View, null, h(Text, null, "Se reveló"), h(Text, null, title), h(Text, null, date)),
   };
 });
+// The developing photo (Skia) of the contest's winner reveal is a marker View; its own test unmocks it.
+jest.mock("@/features/darkroom/develop-image", () => {
+  const { createElement: h } = require("react");
+  const { View } = require("react-native");
+  // The label tells a test what it was given: whether the thumb came in, and where the development starts.
+  const DevelopImage = ({ thumbBytes, progress }: { thumbBytes: ArrayBuffer | null; progress: { value: number } }) =>
+    h(View, { testID: "develop-image", accessibilityLabel: `${thumbBytes ? "thumb" : "no thumb"}, progress ${progress.value}` });
+  return { DevelopImage, DevelopLayer: () => null, decodeThumb: () => null };
+});
+// The shutter click (expo-audio, native) does nothing in screen tests; its own test unmocks it.
+jest.mock("@/features/darkroom/shutter-sound", () => ({ prepareShutter: jest.fn(async () => {}), playShutter: jest.fn(), releaseShutter: jest.fn() }));
 // The QR (Skia) is a plain View in tests.
 jest.mock("@/features/events/qr-canvas", () => {
   const { View } = require("react-native");
   return { QrCanvas: View, qrPng: jest.fn(() => null) };
+});
+// The Stories renderers (Skia) draw nothing in tests; the share screen's own test sets what they return.
+jest.mock("@/features/share/render-collage", () => ({ renderCollageCard: jest.fn(async () => ({ png: new Uint8Array(), width: 920, height: 1200 })) }));
+jest.mock("@/features/share/render-invite", () => ({ renderInviteCard: jest.fn(async () => ({ png: new Uint8Array(), width: 920, height: 1300 })) }));
+jest.mock("@/features/share/compose-still", () => ({ composeStill: jest.fn(async () => new Uint8Array()) }));
+// The film export (Skia offscreen surface + the video module) writes nothing in tests; the share screen's test sets what it resolves.
+jest.mock("@/features/share/film-export", () => ({
+  FRAME_INPUT: "bytes",
+  exportFilmToFile: jest.fn(async () => ({ uri: "file:///cache/rollo-recorrido.mp4", bytes: 1000, frames: 30 })),
+}));
+// useFilm pulls in Skia and the map's native modules: tests that render Compartir get a film that never finishes loading, and the share screen's own test sets what it returns.
+jest.mock("@/features/journey/use-film", () => ({ useFilm: jest.fn(() => ({ status: "loading", done: 0, total: 0 })) }));
+jest.mock("@/features/journey/poster/render-poster", () => ({ renderPoster: jest.fn(() => new Uint8Array()) }));
+jest.mock("@/features/journey/poster/use-poster", () => ({ usePoster: jest.fn(() => ({ status: "loading" })) }));
+jest.mock("@/features/journey/use-sheet-film", () => ({ useSheetFilm: jest.fn(() => ({ status: "loading", done: 0, total: 0 })) }));
+jest.mock("@/features/journey/film-player", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    FilmPlayer: ({ playing, paused }: { playing: boolean; paused: boolean }) =>
+      React.createElement(View, { testID: "film-player", accessibilityLabel: paused ? "paused" : playing ? "playing" : "idle" }),
+  };
 });
 jest.mock("@/features/capture/roll-started", () => ({ RollStarted: () => null }));
 jest.mock("@/features/capture/use-roll-started", () => ({ useRollStarted: () => undefined }));
@@ -589,4 +642,25 @@ jest.mock("expo-apple-authentication", () => {
     AppleAuthenticationButton: ({ onPress }: { onPress: () => void }) =>
       require("react").createElement(Pressable, { accessibilityRole: "button", accessibilityLabel: "Continuar con Apple", onPress }, require("react").createElement(Text, null, "Continuar con Apple")),
   };
+});
+
+// react-native-share and expo-clipboard are native: sharing resolves and the clipboard does nothing.
+jest.mock("react-native-share", () => ({
+  __esModule: true,
+  default: {
+    shareSingle: jest.fn(async () => ({ success: true, message: "" })),
+    Social: { INSTAGRAM_STORIES: "instagramstories", WHATSAPP: "whatsapp" },
+  },
+}));
+
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: jest.fn(async () => true),
+}));
+
+// expo-router's renderRouter turns on fake timers and never turns them off, and Testing Library unmounts the screens
+// after every hook with those timers on: React Native's StatusBar, for one, schedules a setImmediate when it unmounts.
+// Left pending, the file never exited and, in CI, the Jest worker that ran it never finished its next file (the run hung).
+afterAll(() => {
+  jest.runOnlyPendingTimers();
+  jest.useRealTimers();
 });

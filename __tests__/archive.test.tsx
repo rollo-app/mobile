@@ -51,8 +51,11 @@ const detail = (revealed = true): actions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
@@ -61,6 +64,10 @@ const detail = (revealed = true): actions.TripDetail => ({
     { ...MINE, role: "member", isCreator: false, blockedByMe: false },
     { ...FEDE, role: "admin", isCreator: false, blockedByMe: false },
   ],
+  memberCount: ([
+    { ...MINE, role: "member", isCreator: false, blockedByMe: false },
+    { ...FEDE, role: "admin", isCreator: false, blockedByMe: false },
+  ]).length,
   today: { date: "2027-01-12", photosLeft: 0, videosLeft: 0 },
   totalUploaded: 3,
 });

@@ -57,14 +57,18 @@ const detail = (me: Member, over: Partial<tripActions.Trip> = {}): tripActions.T
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: { userId: "u1", name: "Juani" },
     ...over,
   },
   me: { ...me, groupIds: [] },
   members: [creator, adminCami, fede, tomi].map((m) => (m.id === me.id ? me : m)),
+  memberCount: ([creator, adminCami, fede, tomi].map((m) => (m.id === me.id ? me : m))).length,
   today: { date: "2027-01-05", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 3,
 });
@@ -75,7 +79,7 @@ let prompt: jest.SpyInstance;
 async function openBoard(d: tripActions.TripDetail) {
   trips.fetchTrip.mockResolvedValue(d);
   await setActiveTripId(SUR);
-  await renderRouter(routes, { initialUrl: "/roll" });
+  await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
   await screen.findByText("Personas");
 }
 
@@ -117,6 +121,11 @@ afterEach(() => {
 
 describe("Roll cap", () => {
   const FULL = "El rollo está lleno. Para sumar a alguien, primero tiene que salir otra persona.";
+
+  it("counts the whole roll, not just the members the viewer can see", async () => {
+    await openBoard({ ...detail(creator, { maxMembers: 50 }), memberCount: 40 });
+    expect(screen.getByText("40 de 50")).toBeVisible();
+  });
 
   it("shows the cap in the people row", async () => {
     await openBoard(detail(creator, { maxMembers: 15 }));
@@ -172,7 +181,7 @@ describe("Members list: badges and actions", () => {
     const blocked = { ...adminCami, blockedByMe: true };
     trips.fetchTrip.mockResolvedValue({ ...detail(tomi), members: [creator, blocked, fede, tomi] });
     await setActiveTripId(SUR);
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await fireEvent.press(await screen.findByRole("button", { name: /^Personas/ }));
     expect(await screen.findByRole("button", { name: "Cami, Bloqueado" })).toBeVisible();
   });
@@ -227,10 +236,11 @@ describe("Members list: badges and actions", () => {
     expect(alert).toHaveBeenCalledWith("¿Sacar a Fede del rollo?", expect.any(String), expect.any(Array));
   });
 
-  it("tapping a member row still opens their profile", async () => {
+  it("tapping a member row opens their card", async () => {
     await openMembers(detail(adminCami));
     await fireEvent.press(screen.getByRole("button", { name: "Fede" }));
-    await waitFor(() => expect(screen).toHavePathname("/user/u5"));
+    await waitFor(() => expect(screen).toHavePathname("/member"));
+    expect(screen).toHaveSearchParams({ tripId: SUR, memberId: "m5" });
   });
 
   it("shows the failure under the members section and keeps the list", async () => {
@@ -334,7 +344,7 @@ describe("Archiving from the rollo", () => {
     trips.fetchFeedPage.mockResolvedValue({ revealed: true, revealAt: Date.now() - DAY, items: [], nextCursor: null });
     await setActiveTripId(SUR);
     await markPresentationSeen(SUR);
-    await renderRouter(routes, { initialUrl: "/roll?view=roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}?view=roll` });
     await fireEvent.press(await screen.findByRole("button", { name: "Ajustes del rollo" }));
     await screen.findByText("Fechas");
   };
@@ -451,6 +461,14 @@ describe("Board and Ajustes del rollo", () => {
     await openSettings(detail(tomi));
     expect(screen.queryByRole("button", { name: /^Nombre/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Salirme del rollo" })).toBeVisible();
+  });
+
+  it("leaving a roll goes back to the list", async () => {
+    await openSettings(detail(tomi));
+    friends.leaveTrip.mockResolvedValue(undefined);
+    await fireEvent.press(screen.getByRole("button", { name: "Salirme del rollo" }));
+    await act(async () => alertButtons().find((b) => b.text === "Salirme")!.onPress!());
+    await waitFor(() => expect(screen).toHavePathname("/roll"));
   });
 
   it("leaving from the settings goes back to /roll", async () => {

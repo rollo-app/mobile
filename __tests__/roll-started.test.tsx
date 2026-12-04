@@ -68,13 +68,17 @@ function tripDetail(photosLeft: number): actions.TripDetail {
       momentWindowStart: 540,
       momentWindowEnd: 1380,
       originals: keepOriginals,
+      description: null,
+      contest: null,
       type: "trip",
       coverUrl: null,
+      coverFocusY: null,
       groups: [],
       createdBy: null,
     },
     me: { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false, groupIds: [] },
     members: [],
+    memberCount: ([]).length,
     today: { date: localDay(Date.now(), TZ), photosLeft, videosLeft: 3 },
     totalUploaded: 0,
   };
@@ -86,7 +90,7 @@ beforeEach(async () => {
 });
 
 async function openRollStarted() {
-  await renderRouter(routes, { initialUrl: "/roll" });
+  await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
   await act(async () => router.push("/roll-started"));
 }
 
@@ -110,7 +114,7 @@ describe("roll started", () => {
     await fireEvent.press(screen.getByText("Ahora no", { includeHiddenElements: true }));
     expect(screen).toHavePathname("/roll-started");
     await fireEvent.press(await screen.findByText("Ahora no", {}, SHOWN_WITHIN));
-    expect(screen).toHavePathname("/roll");
+    expect(screen).toHavePathname(`/roll/${SUR}`);
   });
 
   it("runs the same phases with Reduce Motion on", async () => {
@@ -152,6 +156,6 @@ describe("roll started", () => {
   it("closes with \"Ahora no\"", async () => {
     await openRollStarted();
     await fireEvent.press(await screen.findByText("Ahora no", {}, SHOWN_WITHIN));
-    expect(screen).toHavePathname("/roll");
+    expect(screen).toHavePathname(`/roll/${SUR}`);
   });
 });

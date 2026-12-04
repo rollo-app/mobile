@@ -27,6 +27,8 @@ const profile = (blockedByMe: boolean): profileActions.UserProfile => ({
   canSee: false,
   friendCount: 0,
   mutualCount: 0,
+  rollCount: null,
+  featuredCount: null,
   friendRequest: "none",
 });
 
@@ -115,18 +117,22 @@ describe("Members", () => {
         momentWindowStart: 540,
         momentWindowEnd: 1380,
         originals: keepOriginals,
+        description: null,
+        contest: null,
         type: "trip",
         coverUrl: null,
+        coverFocusY: null,
         groups: [],
         createdBy: null,
       },
       me,
       members: [me, member("m2", "u2", "Cami", "member", true)],
+      memberCount: 2,
       today: { date: "2027-01-12", photosLeft: 7, videosLeft: 2 },
       totalUploaded: 0,
     });
     jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await fireEvent.press(await screen.findByRole("button", { name: /^Personas/ }));
 
     expect(await screen.findByText("Bloqueado")).toBeVisible();

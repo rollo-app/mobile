@@ -442,12 +442,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Preview an event by its invite code
-         * @description No token. The name, cover and groups the guest picks from before joining (`POST /trips/join`), and whether the event was already revealed. 404 'Código inválido' if the code does not exist or belongs to a regular trip. Limited per IP (429, 300/min: a venue shares one IP; more than 20 misses (404) a minute block the IP for 60 s, valid codes included). CORS: open to the website (`https://rolloproject.com`, `https://www.rolloproject.com`), GET only.
+         * Preview a rollo (event or regular trip) by its invite code
+         * @description No token. The type (`trip` | `event`), name, description, cover, dates, timezone and groups (empty for a regular trip) the guest sees before joining (`POST /trips/join`), and whether the rollo was already revealed. A regular trip is previewed only with the query `any=1` (opt-in, so installed builds that read any 200 as an event keep working); without it a regular trip is 404 like an unknown code. 404 'Código inválido' if the code does not exist. Limited per IP (429, 300/min: a venue shares one IP; more than 20 misses (404) a minute block the IP for 60 s, valid codes included). CORS: open to the website (`https://rolloproject.com`, `https://www.rolloproject.com`), GET only.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Send `1` to also preview a regular trip (any other value is ignored). Without it a regular trip answers 404 'Código inválido' like before, so installed builds that treat any 200 as an event keep working. */
+                    any?: string;
+                };
                 header?: never;
                 path: {
                     code: string;
@@ -456,7 +459,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Event preview */
+                /** @description Rollo preview */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1390,8 +1393,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download an event's cover
-         * @description Public (no token) so it can be used directly as an image URL, also by the event preview and the website. Only the event's current cover is served; file names are random, so older or guessed ones return 404.
+         * Download the cover of a rollo or event
+         * @description Public (no token) so it can be used directly as an image URL, also by the event preview and the website. Only the current cover is served; file names are random, so older or guessed ones return 404.
          */
         get: {
             parameters: {
@@ -2843,7 +2846,7 @@ export interface paths {
         head?: never;
         /**
          * Edit the trip (admin)
-         * @description Any admin edits the name, dates, quota and daily moment, depending on the stage: before the start everything; while running not `startsAt` nor `photoLimitMode` (409); once ended or revealed only `name` (409 'El rollo ya terminó: no se puede editar'). A field re-sent with its stored value counts as untouched. Changing dates or moment config deletes the future moments nobody took (they are drawn again; today's stays). `featuringDisabled` (private rollo) is only for the creator: 403 without applying anything. An event stays `photoLimitMode: total` with `momentMode: off` (409 otherwise).
+         * @description Any admin edits the name, dates, quota and daily moment, depending on the stage: before the start everything; while running not `startsAt` nor `photoLimitMode` (409); once ended or revealed only `name` and `description` (409 'El rollo ya terminó: no se puede editar'). A field re-sent with its stored value counts as untouched. Changing dates or moment config deletes the future moments nobody took (they are drawn again; today's stays). `featuringDisabled` (private rollo) is only for the creator: 403 without applying anything. An event stays `photoLimitMode: total` with `momentMode: off` (409 otherwise). `coverFocusY` (0..1, null resets; 400 outside) picks which vertical part of the cover shows in the rollos list; any admin, until the reveal (409 'Este rollo ya se reveló.' / 'Este evento ya se reveló.'); a new cover resets it.
          */
         patch: {
             parameters: {
@@ -3244,7 +3247,7 @@ export interface paths {
         get?: never;
         /**
          * Set your groups in an event
-         * @description Replaces the groups you are in (all must belong to the event, else 400). A guest needs at least one (400 with `[]`); an organizer (admin) may have none. 409 for a regular trip and once the event is revealed ('Este evento ya se reveló.').
+         * @description Replaces the groups you are in (all must belong to the event, else 400). A guest needs at least one (400 with `[]`); an organizer (admin) may have none. 409 for a regular trip ('Solo los eventos tienen grupos.') and once the event is revealed ('Este evento ya se reveló.').
          */
         put: {
             parameters: {
@@ -3335,7 +3338,7 @@ export interface paths {
         put?: never;
         /**
          * Create a group in an event (admin)
-         * @description The name is trimmed (1 to 40 characters) and unique in the event (409). At most 30 groups (409). 409 for a regular trip and once the event is revealed ('Este evento ya se reveló.').
+         * @description The name is trimmed (1 to 40 characters) and unique in the event (409). At most 30 groups (409). 409 for a regular trip ('Solo los eventos tienen grupos.') and once the event is revealed ('Este evento ya se reveló.').
          */
         post: {
             parameters: {
@@ -3426,7 +3429,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a group of an event (admin)
-         * @description 409 ('Este grupo tiene gente o fotos.') while anyone is in the group or any photo was sent to it; 409 ('Un evento necesita al menos un grupo.') for the last group. 404 if the group is not in this event. 409 for a regular trip and once the event is revealed ('Este evento ya se reveló.').
+         * @description 409 ('Este grupo tiene gente o fotos.') while anyone is in the group or any photo was sent to it; 409 ('Un evento necesita al menos un grupo.') for the last group. 404 if the group is not in this event. 409 for a regular trip ('Solo los eventos tienen grupos.') and once the event is revealed ('Este evento ya se reveló.').
          */
         delete: {
             parameters: {
@@ -3498,7 +3501,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a group of an event (admin)
-         * @description Same name rules as creating one (409 if taken). 404 if the group is not in this event. 409 for a regular trip and once the event is revealed ('Este evento ya se reveló.').
+         * @description Same name rules as creating one (409 if taken). 404 if the group is not in this event. 409 for a regular trip ('Solo los eventos tienen grupos.') and once the event is revealed ('Este evento ya se reveló.').
          */
         patch: {
             parameters: {
@@ -3593,8 +3596,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Get a URL to upload the event cover (admin)
-         * @description Send the exact byte size of the JPEG (`sizeBytes`, max 2 MB; 400 otherwise). Returns a URL signed for exactly that Content-Length to PUT the JPEG straight to R2. Then call POST /trips/{tripId}/cover/complete. 409 for a regular trip and once the event is revealed ('Este evento ya se reveló.'). 503 when the storage limit is reached. A previous upload that was never completed is discarded.
+         * Get a URL to upload the cover of a rollo or event (admin)
+         * @description Send the exact byte size of the JPEG (`sizeBytes`, max 2 MB; 400 otherwise). Returns a URL signed for exactly that Content-Length to PUT the JPEG straight to R2. Then call POST /trips/{tripId}/cover/complete. 409 once the rollo or event is revealed ('Este rollo ya se reveló.' / 'Este evento ya se reveló.'). 503 when the storage limit is reached. A previous upload that was never completed is discarded.
          */
         post: {
             parameters: {
@@ -3701,8 +3704,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm the event cover upload (admin)
-         * @description Checks that the file is in R2, is a JPEG (verified by its magic bytes) and is at most 2 MB, makes it the event's cover and deletes the previous one. Otherwise the upload is discarded and the response is a 400. 409 once the event is revealed (the pending upload is discarded). The cover is served publicly at `coverUrl` (GET /covers/{tripId}/{file}).
+         * Confirm the cover upload of a rollo or event (admin)
+         * @description Checks that the file is in R2, is a JPEG (verified by its magic bytes) and is at most 2 MB, makes it the cover and deletes the previous one. Otherwise the upload is discarded and the response is a 400. 409 once the rollo or event is revealed (the pending upload is discarded). The cover is served publicly at `coverUrl` (GET /covers/{tripId}/{file}).
          */
         post: {
             parameters: {
@@ -4029,6 +4032,646 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trips/{tripId}/contest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photo contest status
+         * @description Status (`pending` before the end, `selecting` until the reveal, `voting`, `closing` (voting over, the cron has not closed it), `tied`, `closed`, `cancelled`), `closesAt`, finalists, your vote and the winner. A guest gets no finalists before the reveal. `votes` is null unless `closed`. Finalists that are deleted, archived, from someone who left, or blocked/reported by you are left out. 404 if the event has no contest.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contest */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Contest"];
+                    };
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trips/{tripId}/contest/finalists/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a photo as finalist (organizer)
+         * @description Only between the end of the event and the reveal (409 otherwise). The photo must be an uploaded, not deleted photo of the event that is not a moment selfie (400). Idempotent.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                    mediaId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Marked */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid data */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Unmark a finalist (organizer)
+         * @description Same window as marking it (409 otherwise). Idempotent.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                    mediaId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unmarked */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trips/{tripId}/contest/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Vote for a finalist
+         * @description Only while `voting` (409 "La votación no está abierta." otherwise). One vote per person: voting again changes it. 404 if the photo is not a finalist that counts for you (also with a block with its author or a report); 400 for your own photo.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContestVoteBody"];
+                };
+            };
+            responses: {
+                /** @description Voted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid data */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Daily limit or rate limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Remove your vote
+         * @description Idempotent: 204 also if you had not voted. Outside the voting window it changes nothing.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not voting anymore */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trips/{tripId}/contest/finalists/{mediaId}/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a finalist's file
+         * @description Any active member, from the voting until after the contest closes (organizers also while choosing the finalists), even if they do not share a group with the author. Only for a finalist that counts for you (404 otherwise, also with a block or a report). `display` is the 2048px version (the original for uploads that have none). Streamed from R2 with the same Bearer token; supports `Range`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                    mediaId: string;
+                    variant: "thumb" | "display";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description File */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": string;
+                    };
+                };
+                /** @description Part of the file, for a single `Range: bytes=...` request */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The requested range starts past the end of the file */
+                416: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Daily limit or rate limit reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trips/{tripId}/contest/winner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Break a tie: pick the winner (organizer)
+         * @description Only while `tied` (409 otherwise, also once closed) and only one of `tiedMediaIds` (400). Closes the contest and announces the winner by push, like the cron does at the close.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tripId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContestWinnerBody"];
+                };
+            };
+            responses: {
+                /** @description Closed with that winner */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid data */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid session token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The rollo was deleted */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Profile incomplete: set a name and a username first */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trips/{tripId}/media": {
         parameters: {
             query?: never;
@@ -4334,7 +4977,7 @@ export interface paths {
         };
         /**
          * Download a file (only after the reveal, except daily moment photos)
-         * @description Streamed from R2 with the same Bearer token. `display` is the 2048px version (the original for uploads that have none); `original` serves the display once the original was purged 30 days after the reveal. Before the reveal only the two images of a daily moment (main and linked) can be fetched, by active members; anything else is 403.
+         * @description Streamed from R2 with the same Bearer token. `display` is the 2048px version (the original for uploads that have none); `original` serves the display once the original was purged 14 days after the reveal. Before the reveal only the two images of a daily moment (main and linked) can be fetched, by active members; anything else is 403.
          */
         get: {
             parameters: {
@@ -5816,10 +6459,28 @@ export interface components {
             registrationsOpen: boolean;
         };
         EventPreview: {
+            /**
+             * @description Kind of rollo; a regular trip has no groups
+             * @enum {string}
+             */
+            type: "trip" | "event";
             name: string;
             /** @description Path of the cover (prefix the API base URL), null if none */
             coverUrl: string | null;
+            /** @description Which vertical part of the cover to show when it is cropped wider (0 = top, 1 = bottom); null = middle. The website's link image uses it */
+            coverFocusY: number | null;
+            /** @description Cover text set by the organizers; null if none */
+            description: string | null;
+            /** @description Start of the rollo, ms since epoch */
+            startsAt: number;
+            /** @description End of the rollo, ms since epoch */
+            endsAt: number;
+            /** @description IANA timezone of the rollo */
+            timezone: string;
             revealed: boolean;
+            /** @description People already in the rollo: active members (not left, not removed), organizers included — the accounts that will be able to download the photos after the reveal. null below 5, so a near-empty rollo does not show a tiny number to strangers */
+            memberCount: number | null;
+            /** @description Groups the guest picks from; empty for a regular trip */
             groups: {
                 /** Format: uuid */
                 id: string;
@@ -5968,8 +6629,10 @@ export interface components {
             momentMode: "off" | "photo" | "photo_selfie";
             /** @enum {string} */
             type: "trip" | "event";
-            /** @description Public path of the event cover; null if none */
+            /** @description Public path of the cover; null if none */
             coverUrl: string | null;
+            /** @description Which vertical part of the cover shows in the wide card: 0 = top, 1 = bottom; null = middle */
+            coverFocusY: number | null;
             /** @description ThumbHash of the most recently taken uploaded photo or video of the rollo (null if none); the app derives the rollo's color from it */
             coverThumbhash: string | null;
         };
@@ -6002,6 +6665,8 @@ export interface components {
             momentPosted: boolean;
             /** @description The full-quality originals of a rollo you are in will be deleted in 5 days (the display versions stay) */
             originalsExpiring: boolean;
+            /** @description Photo contest of an event: the organizers can pick the finalists, a reminder, a tie or a cancelled contest (organizers), and the winner (everyone) */
+            contestResult: boolean;
         };
         PrivacySettings: {
             /** @description Others may feature any of your photos on their profile (on by default) */
@@ -6031,6 +6696,8 @@ export interface components {
                 momentPosted?: boolean;
                 /** @description The full-quality originals of a rollo you are in will be deleted in 5 days (the display versions stay) */
                 originalsExpiring?: boolean;
+                /** @description Photo contest of an event: the organizers can pick the finalists, a reminder, a tie or a cancelled contest (organizers), and the winner (everyone) */
+                contestResult?: boolean;
             };
             privacy?: {
                 /** @description Others may feature any of your photos on their profile (on by default) */
@@ -6089,6 +6756,10 @@ export interface components {
             canSee: boolean;
             /** @description How many friends this user has (always public) */
             friendCount: number;
+            /** @description Revealed rolls where this user is an active member; null without canSee */
+            rollCount: number | null;
+            /** @description Featured photos you can see on this profile; null without canSee */
+            featuredCount: number | null;
             /** @description How many of your friends are also this user's friends (0 for yourself) */
             mutualCount: number;
             /**
@@ -6285,7 +6956,7 @@ export interface components {
             originals: {
                 /** @description The rollo keeps its full-quality originals forever (rollos that existed before the policy, and later the paid pass) */
                 keep: boolean;
-                /** @description When the originals are deleted: 30 days after the reveal; null when `keep` */
+                /** @description When the originals are deleted: 14 days after the reveal; null when `keep` */
                 expiresAt: number | null;
                 /** @description The cron already deleted every purgeable original (the display versions stay) */
                 purged: boolean;
@@ -6301,14 +6972,23 @@ export interface components {
              * @enum {string}
              */
             type: "trip" | "event";
-            /** @description Public path of the event cover (the app prefixes the API base URL); null if none */
+            /** @description Public path of the cover (the app prefixes the API base URL); null if none */
             coverUrl: string | null;
+            /** @description Which vertical part of the cover shows in the rollos list: 0 = top, 1 = bottom; null = middle */
+            coverFocusY: number | null;
             /** @description Groups of an event, in order; [] for a regular trip */
             groups: {
                 /** Format: uuid */
                 id: string;
                 name: string;
             }[];
+            /** @description Cover text (up to 300 characters, 6 lines); null if none */
+            description: string | null;
+            /** @description Photo contest settings; null on a regular trip */
+            contest: {
+                enabled: boolean;
+                votingHours: number;
+            } | null;
         };
         Member: {
             /**
@@ -6398,6 +7078,18 @@ export interface components {
              * @enum {string}
              */
             type?: "trip" | "event";
+            /** @description Cover text, trimmed; an empty string clears it (null). Up to 300 characters and 6 lines (400 otherwise). Stored on any trip type; the app shows it for events */
+            description?: string;
+            /**
+             * @description Photo contest (events only; true on a regular trip is a 400). With it on, revealAt must be at least 2 hours after endsAt (409). Editable until the reveal
+             * @default false
+             */
+            contestEnabled?: boolean;
+            /**
+             * @description How long the finalists are voted on after the reveal, in hours (24 to 336, default 72). Editable until the reveal
+             * @default 72
+             */
+            contestVotingHours?: number;
             /** @description Event only (required, 1 to 30 distinct names of 1 to 40 characters); rejected on a regular trip */
             groups?: string[];
         };
@@ -6414,6 +7106,8 @@ export interface components {
                 groupIds: string[];
             };
             members: components["schemas"]["Member"][];
+            /** @description Active members of the whole rollo (organizers included). In an event `members` only lists who you can see; this is the total */
+            memberCount: number;
             today: {
                 /**
                  * @description Trip's local date
@@ -6432,6 +7126,14 @@ export interface components {
         };
         UpdateTripRequest: {
             name?: string;
+            /** @description Cover text, trimmed; an empty string clears it (null). Up to 300 characters and 6 lines (400 otherwise). Stored on any trip type; the app shows it for events Editable at any stage, even after the reveal */
+            description?: string;
+            /** @description Photo contest (events only; true on a regular trip is a 400). With it on, revealAt must be at least 2 hours after endsAt (409). Editable until the reveal. Turning it off deletes the chosen finalists; 409 once revealed */
+            contestEnabled?: boolean;
+            /** @description How long the finalists are voted on after the reveal, in hours (24 to 336, default 72). Editable until the reveal; 409 once revealed */
+            contestVotingHours?: number;
+            /** @description Which vertical part of the cover shows in the rollos list: 0 = top, 0.5 = middle, 1 = bottom; null resets it. Any admin; 409 once revealed */
+            coverFocusY?: number | null;
             /** @description Only before the rollo starts; never in the past */
             startsAt?: number;
             /** @description Trip end; must be after startsAt, at most 31 days after it and <= the resulting revealAt. Not once the rollo ended */
@@ -6516,6 +7218,48 @@ export interface components {
              * @example /covers/abc/3f1c2a.jpg
              */
             coverUrl: string;
+        };
+        Contest: {
+            /** @enum {string} */
+            status: "pending" | "selecting" | "voting" | "closing" | "tied" | "closed" | "cancelled";
+            votingHours: number;
+            /** @description When voting ends (epoch ms); null if cancelled. */
+            closesAt: number | null;
+            finalists: components["schemas"]["ContestFinalist"][];
+            myVote: string | null;
+            /** @description The winning photo. Null until closed, and also null in `closed` when the author's account was deleted. */
+            winner: {
+                mediaId: string;
+                author: components["schemas"]["ContestAuthor"];
+                imageAvailable: boolean;
+            } | null;
+            /** @description Only for organizers while `tied`: the finalists sharing the top vote count. Empty otherwise. */
+            tiedMediaIds: string[];
+        };
+        ContestFinalist: {
+            mediaId: string;
+            author: components["schemas"]["ContestAuthor"];
+            thumbHash: string | null;
+            width: number | null;
+            height: number | null;
+            /** @description Path of the thumbnail, served by the contest's own route. */
+            thumbPath: string;
+            /** @description Path of the display image, served by the contest's own route. */
+            displayPath: string;
+            /** @description Null until the contest is closed; never shown while voting. */
+            votes: number | null;
+        };
+        ContestAuthor: {
+            userId: string;
+            name: string;
+            username: string | null;
+            avatarUrl: string | null;
+        };
+        ContestVoteBody: {
+            mediaId: string;
+        };
+        ContestWinnerBody: {
+            mediaId: string;
         };
         MediaRegistered: {
             /** Format: uuid */
@@ -6635,7 +7379,7 @@ export interface components {
             /** @description Download paths; only after the reveal, except for the photos of a daily moment (main and linked image), which any active member gets as soon as they are uploaded */
             files?: {
                 thumb: string;
-                /** @description Always present. Once the original was purged (30 days after the reveal) the same path serves the display file instead; see `originalAvailable` */
+                /** @description Always present. Once the original was purged (14 days after the reveal) the same path serves the display file instead; see `originalAvailable` */
                 original: string;
                 /** @description 2048px version, kept forever; absent for uploads from builds that predate it (they keep their original) */
                 display?: string;
@@ -6648,6 +7392,8 @@ export interface components {
             featureBlocked?: boolean;
             /** @description Only after the reveal: whether you can feature it on your profile now (false if its rollo is private, if its author is neither you nor one of your friends, or if its author, their rollo membership or their account does not let others; its author can unless the rollo is private; always false for the photos of a daily moment) */
             canFeature?: boolean;
+            /** @description Only after the reveal: whether you may share it outside the rollo (Instagram Stories collage). Same levels as canFeature without the friendship requirement: false if the rollo is private, if its author blocked it or does not let others (rollo membership or account); always false for videos, archived photos and the photos of a daily moment */
+            shareable?: boolean;
             /** @description Only after the reveal: how many people like it (one counter, also likes from profiles that feature it). Always 0 for videos */
             likeCount?: number;
             /** @description Only after the reveal: you like it */

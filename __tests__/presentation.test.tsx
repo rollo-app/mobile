@@ -6,6 +6,7 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 import { State } from "react-native-gesture-handler";
 import { fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import * as likeActions from "@/features/likes/actions";
+import * as moderationActions from "@/features/moderation/actions";
 import * as actions from "@/features/trips/actions";
 import { PHOTO_MS } from "@/features/presentation/story";
 import { markPresentationSeen } from "@/storage/presentation";
@@ -15,6 +16,7 @@ import { routes } from "@/test/routes";
 
 jest.mock("@/features/trips/actions");
 jest.mock("@/features/likes/actions");
+jest.mock("@/features/moderation/actions");
 jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(), ImpactFeedbackStyle: { Light: "light" } }));
 jest.mock("expo-video", () => ({
   useVideoPlayer: () => ({ play: jest.fn(), pause: jest.fn(), muted: true, loop: false }),
@@ -22,6 +24,7 @@ jest.mock("expo-video", () => ({
 }));
 const mocked = jest.mocked(actions);
 const likes = jest.mocked(likeActions);
+const moderation = jest.mocked(moderationActions);
 
 const SUR = "11111111-1111-4111-8111-111111111111";
 const TZ = "America/Argentina/Buenos_Aires";
@@ -46,8 +49,11 @@ const detail = (): actions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
@@ -56,6 +62,10 @@ const detail = (): actions.TripDetail => ({
     { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false },
     { id: "m2", userId: "u-m2", name: "Fede", username: null, avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
   ],
+  memberCount: ([
+    { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false },
+    { id: "m2", userId: "u-m2", name: "Fede", username: null, avatarUrl: null, role: "member", isCreator: false, blockedByMe: false },
+  ]).length,
   today: { date: "2027-01-14", photosLeft: 0, videosLeft: 0 },
   totalUploaded: 3,
 });
@@ -84,6 +94,7 @@ const tap = async (x = 600) => {
 beforeEach(async () => {
   likes.likeMedia.mockReset().mockResolvedValue(undefined);
   likes.unlikeMedia.mockReset().mockResolvedValue(undefined);
+  moderation.fetchBlocked.mockReset().mockResolvedValue([]);
   mocked.fetchTrip.mockResolvedValue(detail());
   mocked.fetchFeedPage.mockResolvedValue({
     nextCursor: null,
@@ -120,7 +131,18 @@ describe("Presentation", () => {
     expect(screen.getByLabelText("3 fotos")).toBeTruthy();
     expect(screen.getByLabelText("2 personas")).toBeTruthy();
     expect(screen.getByLabelText("2 días")).toBeTruthy();
+    expect(screen.getByText("Elenco")).toBeTruthy();
+    expect(screen.getByText("Fede · Juani")).toBeTruthy();
+  });
+
+  it("closes as before, without the cast, when the blocked list can't be loaded", async () => {
+    moderation.fetchBlocked.mockRejectedValue(new Error("offline"));
+    await renderRouter(routes, { initialUrl: "/presentation" });
+    await screen.findByText("Día 1");
+    for (let i = 0; i < 5; i++) await tap(); // day, a, b, day, c ... then the outro
+    await screen.findByText("Así fue");
     expect(screen.getByText("Fede sacó más fotos: 2 fotos")).toBeTruthy();
+    expect(screen.queryByText("Elenco")).toBeNull();
   });
 
   it("shows the display version of a photo, or its original when the upload has no display", async () => {
@@ -153,7 +175,7 @@ describe("Presentation", () => {
   });
 
   it("tapping the author leaves the presentation and opens their profile, without advancing the story", async () => {
-    await renderRouter({ ...routes, "user/[id]": () => <Text>Perfil de alguien</Text> }, { initialUrl: "/roll" });
+    await renderRouter({ ...routes, "user/[id]": () => <Text>Perfil de alguien</Text> }, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     await tap();
     await screen.findByText("el viento no perdona");
@@ -166,7 +188,7 @@ describe("Presentation", () => {
   });
 
   it("'Ver de nuevo' restarts the story", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     for (let i = 0; i < 6; i++) await tap();
     await fireEvent.press(await screen.findByLabelText("Ver de nuevo"));
@@ -174,13 +196,13 @@ describe("Presentation", () => {
   });
 
   it("has no visible close button and closes with the VoiceOver escape action", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     await screen.findByText("Día 1");
     expect(screen.queryByLabelText("Cerrar")).toBeNull();
 
     await fireEvent(await screen.findByTestId("story-surface"), "accessibilityAction", { nativeEvent: { actionName: "escape" } });
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
   });
 
   const drag = async (translationY: number, velocityY: number) => {
@@ -196,23 +218,23 @@ describe("Presentation", () => {
   };
 
   it("closes when swiped down past the distance threshold", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     await screen.findByText("Día 1");
     await drag(150, 0);
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
   });
 
   it("closes on a short but fast downward fling", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     await screen.findByText("Día 1");
     await drag(50, 1500); // 1.5 pt/ms
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
   });
 
   it("snaps back and keeps the story when the swipe is short and slow", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     await screen.findByText("Día 1");
     await drag(60, 200);
@@ -223,10 +245,10 @@ describe("Presentation", () => {
   });
 
   it("closes from the hidden 'Cerrar presentación' button", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
     await act(async () => router.push("/presentation"));
     await fireEvent.press(await screen.findByLabelText("Cerrar presentación"));
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
   });
 
   it("never shows the reveal intro, even when it was never seen", async () => {
@@ -250,7 +272,8 @@ describe("Presentation: a huge day", () => {
     );
   const toOutro = async () => {
     await screen.findByText("Día 1");
-    for (let i = 0; i < 31; i++) await tap(); // 30 photos, then the outro
+    for (let i = 0; i < 31; i++) await tap(); // 30 photos, then the credits (two authors, 2.000 photos)
+    for (let i = 0; i < 6 && !screen.queryByText("Así fue"); i++) await tap(); // ...then the outro
     await screen.findByText("Así fue");
   };
 
@@ -266,13 +289,13 @@ describe("Presentation: a huge day", () => {
     expect(screen.getByLabelText("2.000 fotos")).toBeTruthy();
   });
 
-  it("'Ver las 2.000 fotos en la galería' closes the presentation and lands on the gallery view", async () => {
-    await renderRouter(routes, { initialUrl: "/roll?view=roll" });
+  it("Ver galería goes back to that roll's gallery", async () => {
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}?view=roll` });
     await act(async () => router.push("/presentation"));
     await toOutro();
     await fireEvent.press(screen.getByRole("button", { name: "Ver las 2.000 fotos en la galería" }));
-    await waitFor(() => expect(screen).toHavePathname("/roll"));
-    expect(screen).toHaveSearchParams({ view: "gallery" });
+    await waitFor(() => expect(screen).toHavePathname(`/roll/${SUR}`));
+    expect(screen).toHaveSearchParams({ tripId: SUR, view: "gallery" });
     expect(screen.queryByTestId("story-surface")).toBeNull();
   });
 

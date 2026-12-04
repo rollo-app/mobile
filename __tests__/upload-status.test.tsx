@@ -40,13 +40,17 @@ const detail = (): actions.TripDetail => ({
     momentWindowStart: 540,
     momentWindowEnd: 1380,
     originals: keepOriginals,
+    description: null,
+    contest: null,
     type: "trip",
     coverUrl: null,
+    coverFocusY: null,
     groups: [],
     createdBy: null,
   },
   me: { id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false, groupIds: [] },
   members: [{ id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }],
+  memberCount: ([{ id: "m1", userId: "u-m1", name: "Juani", username: null, avatarUrl: null, role: "admin", isCreator: false, blockedByMe: false }]).length,
   today: { date: "2027-01-05", photosLeft: 7, videosLeft: 2 },
   totalUploaded: 1,
 });
@@ -83,7 +87,7 @@ describe("Roll · Subidas", () => {
   });
 
   it("with nothing pending or failed the section is not there", async () => {
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByText("HUB5FT")).toBeVisible();
     expect(screen.queryByText(/esperando señal/)).toBeNull();
@@ -94,7 +98,7 @@ describe("Roll · Subidas", () => {
     await queue.enqueue(queued("a"));
     await queue.enqueue(queued("b", { type: "video" }));
     await queue.markAttempt("a", Date.now() + 2 * 60_000 - 1000);
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByText("1 foto y 1 video esperando señal")).toBeVisible();
     expect(screen.getByText(/Se suben solas apenas hay conexión/)).toBeVisible();
@@ -105,9 +109,10 @@ describe("Roll · Subidas", () => {
     await queue.enqueue(queued("a", { ownerUserId: "someone-else" }));
     await queue.enqueue(queued("b", { ownerUserId: "someone-else" }));
     await queue.markFailed("b", "Este rollo ya terminó");
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
-    await screen.findAllByText("Viaje al sur");
+    // The roll is on screen (its name is the native header title, not text).
+    await screen.findByLabelText(/en el rollo$/);
     expect(screen.queryByText(/esperando señal/)).toBeNull();
     expect(screen.queryByText("Este rollo ya terminó")).toBeNull();
     expect(screen.queryByText(/no se pudo/i)).toBeNull();
@@ -115,7 +120,7 @@ describe("Roll · Subidas", () => {
 
   it("there is no manual upload button: uploads happen on their own", async () => {
     await queue.enqueue(queued("a"));
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByText("1 foto esperando señal")).toBeVisible();
     expect(screen.queryByText("Subir ahora")).toBeNull();
@@ -129,7 +134,7 @@ describe("Roll · Subidas", () => {
     await queue.markFailed("a", "Este rollo ya terminó");
     await queue.markFailed("b", "missing_file");
     await queue.markFailed("c", "deleted");
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     expect(await screen.findByText("Este rollo ya terminó")).toBeVisible();
     expect(screen.getByText("El archivo ya no está en el celular")).toBeVisible();
@@ -141,7 +146,7 @@ describe("Roll · Subidas", () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await queue.enqueue(queued("a"));
     await queue.markFailed("a", "no_token");
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     await fireEvent.press(await screen.findByRole("button", { name: "Descartar" }));
 
@@ -166,7 +171,7 @@ describe("Roll · Subidas", () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await queue.enqueue(queued("a"));
     await queue.markFailed("a", "no_token");
-    await renderRouter(routes, { initialUrl: "/roll" });
+    await renderRouter(routes, { initialUrl: `/roll/${SUR}` });
 
     await fireEvent.press(await screen.findByRole("button", { name: "Descartar" }));
     await act(async () => {
